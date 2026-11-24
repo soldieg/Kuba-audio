@@ -83,9 +83,26 @@ jobs:
           ASSET="Cuba_Audio_v${VERSION}_debug.apk"
           cp "$APK" "$ASSET"
           sha256sum "$ASSET" | tee SHA256SUMS.txt
-          gh release create "$TAG" "$ASSET" SHA256SUMS.txt \
-            --target "$GITHUB_SHA" \
-            --title "Cuba Audio v${VERSION} — build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            --notes "APK de diagnóstico Android (DEBUG). Compilação automatizada aprovada no GitHub Actions. O funcionamento do RCSP com o Kuba Mali 2 depende de teste no aparelho." \
-            --prerelease
+          published=0
+          for attempt in 1 2 3 4; do
+            echo "GitHub Release attempt ${attempt}/4 for tag ${TAG}"
+            if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+              if gh release upload "$TAG" "$ASSET" SHA256SUMS.txt --clobber; then
+                published=1
+                break
+              fi
+            elif gh release create "$TAG" "$ASSET" SHA256SUMS.txt \
+                --target "$GITHUB_SHA" \
+                --title "Cuba Audio v${VERSION} — build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+                --notes "APK de diagnóstico Android (DEBUG). Compilação automatizada aprovada no GitHub Actions. O funcionamento do RCSP com o Kuba Mali 2 depende de teste no aparelho." \
+                --prerelease; then
+              published=1
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 8)); fi
+          done
+          if [ "$published" -ne 1 ]; then
+            echo "::error::APK compilou, mas a API de Releases recusou a publicação após quatro tentativas."
+            exit 1
+          fi
           echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
