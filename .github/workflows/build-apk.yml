@@ -1,4 +1,4 @@
-name: Cuba Audio - Build Android APK
+name: Cuba Audio - Build and Release APK
 on:
   workflow_dispatch:
   push:
@@ -7,7 +7,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -48,3 +48,31 @@ jobs:
           name: Cuba_Audio_Debug_APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish GitHub Release for successful APK build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          VERSION="$(python3 - <<'PY'
+          from pathlib import Path
+          import re
+          s = Path('app/build.gradle').read_text('utf-8')
+          m = re.search(r'\bversionName\s+[\x27\x22]([^\x27\x22]+)[\x27\x22]', s)
+          if not m:
+              raise SystemExit('versionName not defined in app/build.gradle')
+          print(m.group(1))
+          PY
+          )"
+          TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          ASSET="Cuba_Audio_v${VERSION}_debug.apk"
+          cp "$APK" "$ASSET"
+          sha256sum "$ASSET" | tee SHA256SUMS.txt
+          gh release create "$TAG" "$ASSET" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "Cuba Audio v${VERSION} — build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "APK de diagnóstico Android (DEBUG). Compilação automatizada aprovada no GitHub Actions. O funcionamento do RCSP com o Kuba Mali 2 depende de teste no aparelho." \
+            --prerelease \
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
