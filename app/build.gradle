@@ -6,8 +6,8 @@ android {
         applicationId 'com.mali2.inspector'
         minSdk 26
         targetSdk 35
-        versionCode 110
-        versionName '1.1.0'
+        versionCode 120
+        versionName '1.2.0'
     }
     buildTypes {
         release { minifyEnabled false }
@@ -25,6 +25,9 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.13.1'
     implementation 'androidx.annotation:annotation:1.9.1'
     implementation 'androidx.collection:collection:1.4.5'
+    // Local JieLi AAR needs AndroidX Core at runtime (ActivityCompat/ContextCompat).
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
 }
 // Two official JieLi AARs are downloaded by scripts/preparar_sdk_jieli.ps1.
 tasks.register('verifyJieliAars') {

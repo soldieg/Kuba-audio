@@ -16,6 +16,7 @@ import com.jieli.bluetooth.constant.StateCode;
 import com.jieli.bluetooth.impl.rcsp.RCSPController;
 import com.jieli.bluetooth.interfaces.rcsp.callback.BTRcspEventCallback;
 import com.jieli.bluetooth.interfaces.rcsp.callback.OnRcspActionCallback;
+import com.jieli.bluetooth.interfaces.bluetooth.BluetoothCallbackImpl;
 
 import java.util.List;
 import java.lang.reflect.Method;
@@ -33,10 +34,25 @@ public final class JieliBridge {
     private final Sink sink;
     private final RCSPController controller;
     private BluetoothDevice device;
-    private boolean connected = false;
+    private volatile boolean connected = false;
     private boolean queried = false;
     private int connectAttempt = 0;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final BluetoothCallbackImpl transportObserver = new BluetoothCallbackImpl() {
+        @Override public void onConnection(BluetoothDevice target, int status) {
+            if (matches(target)) sink.log("BT_OPERACAO", "ESTADO_"+status,
+                "Camada Bluetooth do SDK; não comprova autenticação RCSP");
+        }
+        @Override public void onSppDataNotification(BluetoothDevice target, byte[] data) {
+            if (matches(target)) sink.log("SDK_SPP_RX", "BYTES_RECEBIDOS",
+                "quantidade="+(data==null?0:data.length)+"; conteúdo não registrado");
+        }
+        @Override public void onBleDataNotification(BluetoothDevice target, java.util.UUID service,
+                java.util.UUID characteristic, byte[] data) {
+            if (matches(target)) sink.log("SDK_BLE_RX", "BYTES_RECEBIDOS",
+                "quantidade="+(data==null?0:data.length)+"; sem registrar payload");
+        }
+    };
     private final BTRcspEventCallback callback = new BTRcspEventCallback() {
         @Override public void onConnection(BluetoothDevice target, int status) {
             if (!matches(target)) return;
@@ -88,6 +104,7 @@ public final class JieliBridge {
         }
         controller=RCSPController.getInstance();
         controller.addBTRcspEventCallback(callback);
+        controller.getBtOperation().registerBluetoothCallback(transportObserver);
         sink.log("RCSP_SDK", "INICIALIZADO", "JieLi SDK oficial + PREFER_SPP + isUseDeviceAuth(true); sem OTA");
     }
     boolean isConnected(){ return connected && device != null; }
@@ -242,5 +259,6 @@ public final class JieliBridge {
     void close() {
         disconnect();
         controller.removeBTRcspEventCallback(callback);
+        controller.getBtOperation().unregisterBluetoothCallback(transportObserver);
     }
 }

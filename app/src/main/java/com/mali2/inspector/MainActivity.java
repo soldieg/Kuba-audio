@@ -10,6 +10,9 @@ import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.util.Log;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -37,6 +40,8 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Set;
@@ -55,10 +60,31 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_CONNECT = 71;
     private static final int REQUEST_SCAN = 72;
     private static final int REQUEST_SAVE = 73;
-    private static final int EVENT_LIMIT = 420;
+    private static final int EVENT_LIMIT = 900;
+    private static final String LOG_TAG = "CubaAudio";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayList<JSONObject> events = new ArrayList<>();
+    private final HashMap<String, Long> recentNoise = new HashMap<>();
+    private int duplicateEventsSuppressed = 0;
+    private boolean sdkTraceEnabled = false;
+    private boolean receiverRegistered = false;
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (selected == null || !hasConnectPermission()) return;
+            try {
+                BluetoothDevice target = Build.VERSION.SDK_INT >= 33
+                    ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
+                    : (BluetoothDevice) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (target == null || !selected.getAddress().equalsIgnoreCase(target.getAddress())) return;
+                int percent = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1);
+                if (percent < 0 || percent > 100 || percent == facts.androidOverall) return;
+                facts.androidOverall = percent;
+                log("ANDROID_BATTERY_BROADCAST", "NIVEL_REPORTADO_SO",
+                    percent + "% recebido do Android; não é bateria individual");
+            } catch (Exception e) { log("ANDROID_BATTERY_BROADCAST", "ERRO", summarizeError(e)); }
+        }
+    };
     private final ArrayList<BluetoothDevice> paired = new ArrayList<>();
     private final ArrayList<String> names = new ArrayList<>();
     private final ArrayList<String> observations = new ArrayList<>();
@@ -100,6 +126,13 @@ public final class MainActivity extends Activity {
         buildScreen();
         record("APP", "INICIADO", "Android " + Build.VERSION.RELEASE + "; SDK: " + Build.VERSION.SDK_INT);
         ensureConnectPermission();
+        try {
+            IntentFilter filter = new IntentFilter("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED");
+            if (Build.VERSION.SDK_INT >= 33)
+                registerReceiver(batteryReceiver, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(batteryReceiver, filter);
+            receiverRegistered = true;
+        } catch (Exception e) { record("ANDROID_BATTERY_BROADCAST", "NAO_DISPONIVEL", summarizeError(e)); }
     }
 
     private int dp(float value) { return Math.round(getResources().getDisplayMetrics().density * value); }
@@ -143,6 +176,7 @@ public final class MainActivity extends Activity {
         button("Conectar com SDK JieLi — SPP + autenticação", this::connectJieli);
         button("Consultar RCSP: identificação, bateria, EQ e modos", this::queryJieli);
         button("Desconectar SDK JieLi", this::disconnectJieli);
+        button("Ativar / desativar log técnico JieLi (ADB)", this::toggleSdkTrace);
         title("3. Informações do fone e origem das leituras");
         paragraph("Bateria separada só é confirmada com resposta TWS/RCSP do fone. Android pode expor dados antigos ou metadados restritos. ? significa não disponível.");
         factsPanel = txt("Nenhuma leitura do fone.", 15, 0xFF15476E, true);
@@ -260,6 +294,7 @@ public final class MainActivity extends Activity {
         final BluetoothDevice target = selected;
         for (final int which : new int[]{BluetoothProfile.A2DP, BluetoothProfile.HEADSET}) {
             final String name = which == BluetoothProfile.A2DP ? "A2DP" : "HFP_HEADSET";
+            final AtomicBoolean deliberatelyClosed = new AtomicBoolean(false);
             try {
                 boolean requested = a.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
                     @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
@@ -274,11 +309,13 @@ public final class MainActivity extends Activity {
                         } catch (Throwable e) {
                             log("ANDROID_PROFILE_"+name, "ERRO", summarizeError(e));
                         } finally {
-                            try { adapter().closeProfileProxy(profile, proxy); } catch (Exception ignored) {}
+                            try { deliberatelyClosed.set(true); adapter().closeProfileProxy(profile, proxy); } catch (Exception ignored) {}
                         }
                     }
                     @Override public void onServiceDisconnected(int profile) {
-                        log("ANDROID_PROFILE_"+name, "SERVICO_DESCONECTADO", "Proxy de perfil não disponível");
+                        // Closing a proxy deliberately is NOT a headset disconnection.
+                        if (!deliberatelyClosed.get())
+                            log("ANDROID_PROFILE_"+name, "PROXY_DESCONECTADO", "Proxy de consulta removido; não comprova desconexão do fone");
                     }
                 }, which);
                 if (!requested) log("ANDROID_PROFILE_"+name, "INDISPONIVEL", "Sistema recusou a consulta do perfil");
@@ -352,6 +389,26 @@ public final class MainActivity extends Activity {
         }
         startJieli();
     }
+    private void toggleSdkTrace() {
+        if (sdkTraceEnabled) {
+            try { com.jieli.bluetooth.utils.JL_Log.configureLog(getApplicationContext(), false, false); }
+            catch (Throwable e) { log("SDK_DEBUG", "ERRO_DESLIGAR", summarizeError(e)); }
+            sdkTraceEnabled = false;
+            log("SDK_DEBUG", "DESATIVADO", "Log técnico JieLi desativado");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Diagnóstico avançado do SDK")
+            .setMessage("O SDK pode registrar quadros Bluetooth e dados de autenticação no Logcat do aparelho. Não compartilhe logs brutos sem revisar. O aplicativo não faz upload.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Ativar", (d,w) -> {
+                try {
+                    com.jieli.bluetooth.utils.JL_Log.setTagPrefix("cuba");
+                    com.jieli.bluetooth.utils.JL_Log.configureLog(getApplicationContext(), true, false);
+                    sdkTraceEnabled = true;
+                    log("SDK_DEBUG", "ATIVADO", "JieLi SDK -> Logcat, sem salvar arquivo por padrão");
+                } catch (Throwable e) { log("SDK_DEBUG", "ERRO", summarizeError(e)); }
+            }).show();
+    }
     private void startJieli() {
         if (selected == null) return;
         new AlertDialog.Builder(this).setTitle("Autenticação oficial JieLi")
@@ -359,6 +416,16 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Conectar", (d,w) -> {
                 try {
+                    for (String dep : new String[]{"androidx.collection.ArrayMap", "androidx.core.app.ActivityCompat",
+                        "androidx.core.content.ContextCompat", "com.jieli.bluetooth.impl.rcsp.RCSPController"}) {
+                        try { Class.forName(dep); }
+                        catch (Throwable missing) {
+                            sdkState = "ERRO_DEPENDENCIA";
+                            log("RCSP_DEPENDENCIA", "AUSENTE", dep + ": " + summarizeError(missing));
+                            return;
+                        }
+                    }
+                    log("RCSP_DEPENDENCIA", "OK", "AndroidX e RCSPController presentes");
                     if (jieli == null) jieli = new JieliBridge(this, this::log);
                     sdkState = "CONECTANDO";
                     jieli.connect(selected);
@@ -460,11 +527,23 @@ public final class MainActivity extends Activity {
     void log(String source, String state, String note) { runOnUiThread(() -> record(source,state,note)); }
     private void record(String source, String state, String note) {
         try {
+            boolean noisy = source.equals("ALVO") || source.equals("ANDROID_UUID") || source.equals("ANDROID_BATTERY")
+                || source.equals("ANDROID_A2DP_HFP") || source.startsWith("ANDROID_PROFILE_");
+            if (noisy) {
+                String key = source + "\u0001" + state + "\u0001" + String.valueOf(note);
+                long now = android.os.SystemClock.elapsedRealtime();
+                Long previous = recentNoise.get(key);
+                if (previous != null && now - previous < 12000L) { duplicateEventsSuppressed++; return; }
+                if (recentNoise.size() > 150) recentNoise.clear();
+                recentNoise.put(key, now);
+            }
             JSONObject j = new JSONObject();
             j.put("timestampUtc", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.US) {{ setTimeZone(java.util.TimeZone.getTimeZone("UTC")); }}.format(new Date()));
             j.put("origin",source); j.put("status",state); j.put("detail",note == null ? "" : note);
             events.add(j);
             if (events.size() > EVENT_LIMIT) events.remove(0);
+            String safeDetail = String.valueOf(note).replace('\r', ' ').replace('\n', ' ');
+            Log.i(LOG_TAG, source + "/" + state + " " + safeDetail.substring(0, Math.min(380, safeDetail.length())));
             updateUi();
         } catch (Exception ignored) { }
     }
@@ -506,7 +585,7 @@ public final class MainActivity extends Activity {
             JSONObject out = new JSONObject();
             String version = getPackageManager().getPackageInfo(getPackageName(),0).versionName;
             out.put("appVersion",version); out.put("platform","Android");
-            out.put("diagnosticSchema",2);
+            out.put("diagnosticSchema",3);
             out.put("selectedMac", selected == null ? JSONObject.NULL : selected.getAddress());
             out.put("sppState",rawState);out.put("sppEverOpened",rawEverOpened);
             out.put("sppBytesReceived",rawBytes);
@@ -517,6 +596,8 @@ public final class MainActivity extends Activity {
             out.put("confirmedInternalData", facts.rcspIdentityResponded || facts.rcspSettingsResponded
                  ? "Algumas respostas RCSP recebidas; examinar deviceMeasurements" : "NENHUMA RESPOSTA RCSP CONFIRMADA");
             out.put("note","Medição Android não é prova de bateria interna; SDK genérico não confirma suporte do modelo.");
+            out.put("suppressedRepeatedEvents",duplicateEventsSuppressed);
+            out.put("jieliSdkDebugLogcatEnabled",sdkTraceEnabled);
             out.put("events",new JSONArray(events));
             OutputStream stream = getContentResolver().openOutputStream(uri);
             if (stream == null) throw new IOException("Não foi possível abrir destino");
@@ -527,6 +608,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         destroyed=true; monitorEnabled=false;main.removeCallbacks(pollAudio);
         stopRaw();
+        if (receiverRegistered) try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
         if (jieli!=null) try {jieli.close();} catch(Throwable ignored){}
         io.shutdownNow();
         super.onDestroy();
