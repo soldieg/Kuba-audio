@@ -14,10 +14,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK platform
+      - name: Verify hosted runner Android SDK and install required packages
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          command -v sdkmanager
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
       - name: Download and verify official JieLi AARs
         run: |
           python3 - <<'PY'
