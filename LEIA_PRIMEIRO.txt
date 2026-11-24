@@ -1,0 +1,17 @@
+CUBA AUDIO — Projeto Android para Kuba Mali 2
+
+MALI 2 INSPECTOR ANDROID v1.0
+
+ESTADO: PROJETO ANDROID COMPLETO, FALTA BUILD REAL DO APK
+
+Nao existe APK precompilado neste pacote. Este ambiente nao tem Android SDK
+nem internet no terminal. Nao seria correto enviar um APK inventado.
+
+WINDOWS: abrir COMPILAR_APK_WINDOWS.bat com Android Studio/SDK Platform 35 instalado.
+SEM SDK LOCAL: enviar este projeto a GitHub PRIVADO e executar workflow Actions.
+
+Primeiro teste no fone: emparelhar no Android -> Selecionar -> SPP puro ->
+fechar SPP -> conectar SDK JieLi -> consultar RCSP.
+
+CONSULTAS REALIZADAS SOMENTE COM CONFIRMACAO. Nenhuma escrita de firmware.
+LEIA README.md para permissoes, dependencias, riscos e limitacoes.
