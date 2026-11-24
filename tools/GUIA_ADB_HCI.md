@@ -44,3 +44,9 @@ O analisador lê BTSnoop **H4, datalink 1002**. Identifica o MAC do Mali 2 em ev
 - Bateria individual esquerda/direita/estojo somente pode ser afirmada a partir de metadados Android reais ou resposta TWS confirmada; a bateria geral de 60% não representa três baterias.
 - Uma conexão aberta SPP com 0 bytes de RX não é falha por si só: o periférico pode esperar comandos válidos e autenticação. O SDK fornece o caminho documentado para testá-los.
 - Nunca compartilhe um `adb bugreport` completo ou um BTSnoop bruto sem revisar: eles podem conter dados privados, endereços de outros dispositivos, dados do tráfego e segredos de pareamento.
+
+## 5. Identificação adicional pelo HCI: LMP Remote Version
+
+Se o bugreport incluir o evento HCI **Read Remote Version Information Complete** para a conexão do MAC do Mali 2, o analisador extrai `lmpVersion`, `manufacturerCode` e `lmpSubversion`. O código de fabricante Bluetooth SIG **`0x05D6` significa Zhuhai Jieli Technology Co., Ltd.**. Esse par de versão/subversão é uma pista técnica sobre a pilha/controlador, **não o número exato do chip, versão completa de firmware, nome comercial ou confirmação de todos os recursos RCSP**.
+
+Referências: https://www.bluetooth.com/specifications/assigned-numbers/ e https://www.bluetooth.com/wp-content/uploads/Files/Specification/Assigned_Numbers.pdf .

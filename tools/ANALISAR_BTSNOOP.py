@@ -18,7 +18,7 @@ def parse(path, target_mac):
     result = {'format': 'btsnoop/H4', 'target': target_mac.upper(), 'records': 0,
               'targetHciConnections': 0, 'targetAclPackets': 0, 'targetAclBytes': 0,
               'l2capPsmRequests': {}, 'possibleRcspFrameMarkers': 0,
-              'hfpAtMarkers': 0, 'l2capSignallingPackets': 0,
+              'hfpAtMarkers': 0, 'l2capSignallingPackets': 0, 'lmpRemoteVersion': None,
               'note': 'Counts and markers only: not RCSP authentication, firmware, codec or decryption.'}
     handles = set()
     psm_counts = collections.Counter()
@@ -52,6 +52,18 @@ def parse(path, target_mac):
                     if payload[3:9] == target:
                         handles.add(handle)
                         result['targetHciConnections'] += 1
+                elif event_code == 12 and len(payload) >= 8 and payload[0] == 0:
+                    handle = int.from_bytes(payload[1:3], 'little') & 0xfff
+                    if handle in handles:
+                        manufacturer = int.from_bytes(payload[4:6], 'little')
+                        subversion = int.from_bytes(payload[6:8], 'little')
+                        result['lmpRemoteVersion'] = {
+                            'lmpVersion': payload[3],
+                            'manufacturerCode': f'0x{manufacturer:04X}',
+                            'company': 'Zhuhai Jieli Technology Co., Ltd.' if manufacturer == 0x05D6 else 'Unknown / see Bluetooth SIG assigned numbers',
+                            'lmpSubversion': f'0x{subversion:04X}',
+                            'note': 'Bluetooth HCI remote version; not a firmware string or exact chip model.'
+                        }
                 elif event_code == 5 and len(payload) >= 4:
                     handle = int.from_bytes(payload[1:3], 'little') & 0xfff
                     handles.discard(handle)
