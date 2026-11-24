@@ -1,3 +1,42 @@
+# Cuba Audio v1.1.0 — observabilidade, bateria separada e firmware
+
+**Situação:** APK debug compila no GitHub Actions. Firmware/RCSP só é confirmado após resposta real do fone.
+
+## Mudanças v1.1.0
+- Consulta de perfis de áudio A2DP/HFP pelo Android (conectado, reproduzindo). Não equivale a codec negociado.
+- Resumo na interface de bateria geral Android, esquerda/direita/estojo e origem da leitura.
+- Bateria separada: primeiro RCSP TWS (`ADVInfoResponse`); fallback opcional para metadados Android (@SystemApi, pode ser bloqueado). `?` significa indisponível, nunca 0 inventado.
+- Campos de firmware/identificação apenas se o SDK ou metadado Android realmente responder; fontes distintas.
+- Registros explícitos de confirmação RCSP, `appVersion` real e relatório `deviceMeasurements`.
+- Separa estado atual SPP de resultado histórico de abertura, corrigindo a ambiguidade do JSON antigo.
+- Timeout de diagnóstico de 20 segundos quando o SDK não confirmar uma conexão.
+- Os testes de gestos não podem mais se sobrepor: janela de 3 segundos por gesto, evitando falsas correlações.
+- Erros do SDK com causas encadeadas, para permitir resolver próximos bloqueios.
+- Mantém conexão raw SPP somente leitura separada da sessão do SDK.
+
+## Prova de origem das informações
+- **Android geral**: último percentual que o sistema conhece; pode estar desatualizado.
+- **Android metadado experimental**: keys 10/11/12 correspondem às baterias esquerda/direita/estojo; `BluetoothDevice.getMetadata` é API de sistema restrita e pode não ser acessível em Android de terceiros.
+- **RCSP TWS**: `ADVInfoResponse` com getter de cada lado e estojo, mostrado apenas após callback `onSuccess` com objeto não nulo. A existência dos campos no SDK não garante que o dispositivo os preencha.
+- **RCSP ID**: solicitação `requestDeviceInfo`; versão interna somente quando realmente informada.
+- **SPP**: abertura RFCOMM não significa autenticação RCSP, e RX=0 é esperado sem comandos.
+
+## Próximo teste correto
+1. Instale a nova versão do APK e faça a seleção do Mali 2.
+2. **Não execute SPP puro** (já foi comprovado).
+3. Execute diretamente **Conectar com SDK JieLi — SPP + autenticação**.
+4. Confira `RCSP_SDK`, `RCSP_TRANSPORTE` e, quando permitido, `Consultar RCSP`.
+5. Salve o JSON e envie o novo relatório com `appVersion: 1.1.0`.
+
+Não há OTA, comandos de configuração, controle forçado de ANC ou varredura de serviços proprietários.
+
+## Referências
+- https://github.com/Jieli-Tech/Android-JL_Bluetooth
+- https://doc.zh-jieli.com/Apps/Android/jielihome/en-us/master/development/function/tws_func.html
+- https://developer.android.com/guide/app-compatibility/restrictions-non-sdk-interfaces
+
+---
+
 # Cuba Audio — Inspector Bluetooth Android para Kuba Mali 2
 
 **Estado:** fonte publicada para compilação no GitHub Actions. O APK só deve ser considerado instalável se o workflow terminar com sucesso. O suporte RCSP do fone ainda é experimental.

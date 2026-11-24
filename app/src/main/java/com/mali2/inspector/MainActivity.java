@@ -6,6 +6,8 @@ import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
 import android.content.Intent;
@@ -69,10 +71,15 @@ public final class MainActivity extends Activity {
     private long rawBytes = 0;
     private String rawState = "NAO_TESTADO";
     private String sdkState = "NAO_TESTADO";
+    private boolean rawEverOpened = false;
+    private final DeviceFacts facts = new DeviceFacts();
+    private String lastSelectedAddress = "";
+    private TextView factsPanel;
     private JieliBridge jieli;
     private AudioManager audio;
     private boolean monitorEnabled = false;
     private boolean destroyed = false;
+    private boolean gestureWindowOpen = false;
     private String lastAudio = "";
     private final Runnable pollAudio = new Runnable() {
         @Override public void run() {
@@ -136,8 +143,14 @@ public final class MainActivity extends Activity {
         button("Conectar com SDK JieLi — SPP + autenticação", this::connectJieli);
         button("Consultar RCSP: identificação, bateria, EQ e modos", this::queryJieli);
         button("Desconectar SDK JieLi", this::disconnectJieli);
-        title("3. Controles sensíveis / modo jogo");
-        paragraph("Toque em um gesto e execute-o no fone. O monitor registra o volume Android e se há reprodução de áudio. Só isso NÃO confirma um evento AVRCP nem o estado interno do modo jogo.");
+        title("3. Informações do fone e origem das leituras");
+        paragraph("Bateria separada só é confirmada com resposta TWS/RCSP do fone. Android pode expor dados antigos ou metadados restritos. ? significa não disponível.");
+        factsPanel = txt("Nenhuma leitura do fone.", 15, 0xFF15476E, true);
+        content.addView(factsPanel);
+        button("Atualizar bateria e metadados Android", this::selectAndReadAndroid);
+        button("Consultar perfis A2DP/HFP conectados", this::readBluetoothProfiles);
+        title("4. Controles sensíveis / modo jogo");
+        paragraph("Marque UM gesto de cada vez e execute-o em até 3 segundos. Enquanto o teste está em andamento, outro gesto não é aceito. O monitor do Android não confirma um evento AVRCP nem o modo jogo do firmware.");
         button("Iniciar / parar monitor de áudio", this::toggleMonitor);
         String[] gestures = {
             "ESQUERDO · 1 toque (volume)", "DIREITO · 1 toque (volume)",
@@ -146,7 +159,7 @@ public final class MainActivity extends Activity {
             "ESQUERDO · segurar (modo jogo)", "DIREITO · segurar (modo jogo)"
         };
         for (String gesture : gestures) button("Marcar: " + gesture, () -> markGesture(gesture));
-        title("4. Evidências e relatório");
+        title("5. Evidências e relatório");
         status = txt("Aguardando permissão Bluetooth...", 15, 0xFF1F5076, true); content.addView(status);
         results = txt("Nenhum dado interno confirmado.", 13, 0xFF1D3348, false); content.addView(results);
         button("Exportar relatório JSON (sem enviar à internet)", this::saveReport);
@@ -204,7 +217,17 @@ public final class MainActivity extends Activity {
     private boolean selectDevice() {
         int pos = deviceSpinner.getSelectedItemPosition();
         if (pos < 0 || pos >= paired.size()) { log("ALVO", "SEM_FONE", "Emparelhe o Mali 2 no Android primeiro"); return false; }
-        selected = paired.get(pos);
+        BluetoothDevice incoming = paired.get(pos);
+        if (!incoming.getAddress().equalsIgnoreCase(lastSelectedAddress)) {
+            if (jieli != null) {
+                try { jieli.disconnect(); } catch (Throwable ignored) { }
+            }
+            facts.resetTarget();
+            lastSelectedAddress = incoming.getAddress();
+            rawBytes = 0;
+            rawEverOpened = false;
+        }
+        selected = incoming;
         log("ALVO", "SELECIONADO", selected.getName() + " / " + selected.getAddress());
         return true;
     }
@@ -212,29 +235,62 @@ public final class MainActivity extends Activity {
         if (!hasConnectPermission()) { ensureConnectPermission(); return; }
         if (!selectDevice()) return;
         try {
-            // Some Android builds expose a battery getter, but it is not part of
-            // the compile-time public API on Android SDK 35. Never depend on it.
-            int battery = -1;
-            try {
-                java.lang.reflect.Method getter = selected.getClass().getMethod("getBatteryLevel");
-                Object value = getter.invoke(selected);
-                if (value instanceof Integer) battery = (Integer) value;
-            } catch (ReflectiveOperationException | SecurityException unavailable) {
-                // The OS may hide or block non-SDK APIs. RCSP can still provide battery.
-            }
-            String b = battery >= 0 && battery <= 100 ? battery + "%" : "NAO_DISPONIVEL (-1)";
-            log("ANDROID_BATTERY", battery >= 0 ? "VALOR_REPORTADO_SO" : "NAO_DISPONIVEL", b + "; último nível que o sistema recebeu, não consulta RCSP");
+            facts.readAndroid(selected);
+            log("ANDROID_BATTERY", facts.androidOverall >= 0 ? "VALOR_REPORTADO_SO" : "NAO_DISPONIVEL",
+                "Geral="+DeviceFacts.show(facts.androidOverall)+"; esquerdo="+DeviceFacts.show(facts.metadataLeft)
+                +"; direito="+DeviceFacts.show(facts.metadataRight)+"; estojo="+DeviceFacts.show(facts.metadataCase)
+                +"; valores separados são metadados opcionais do Android, NÃO resposta RCSP");
+            if (!"NAO_DISPONIVEL".equals(facts.androidSoftware))
+                log("ANDROID_SOFTWARE", "METADADO_SO", facts.androidSoftware+" (não confirma firmware RCSP)");
             android.os.ParcelUuid[] uuids = selected.getUuids();
             StringBuilder all = new StringBuilder();
             if (uuids != null) for (android.os.ParcelUuid p : uuids) all.append(p.toString()).append(";");
             log("ANDROID_UUID", "LISTA_CONHECIDA", all.length() == 0 ? "Sem lista UUID/cache" : all.toString());
             log("ANDROID_A2DP_HFP", "NAO_E_CODEC_ATIVO", "bondState=" + selected.getBondState() + " type=" + selected.getType());
+            readBluetoothProfiles();
         } catch (Exception e) { log("ANDROID_BATTERY", "ERRO", e.toString()); }
+    }
+
+    /** Public Android profile API: confirms audio/call profile connection, NOT RCSP or codec. */
+    private void readBluetoothProfiles() {
+        if (!hasConnectPermission()) { ensureConnectPermission(); return; }
+        if (selected == null && !selectDevice()) return;
+        BluetoothAdapter a = adapter();
+        if (a == null || !a.isEnabled()) { log("ANDROID_PROFILE", "INDISPONIVEL", "Bluetooth desligado"); return; }
+        final BluetoothDevice target = selected;
+        for (final int which : new int[]{BluetoothProfile.A2DP, BluetoothProfile.HEADSET}) {
+            final String name = which == BluetoothProfile.A2DP ? "A2DP" : "HFP_HEADSET";
+            try {
+                boolean requested = a.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
+                    @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                        try {
+                            int state = proxy.getConnectionState(target);
+                            boolean isActive = state == BluetoothProfile.STATE_CONNECTED;
+                            String extra = "";
+                            if (proxy instanceof BluetoothA2dp && isActive)
+                                extra = "; transmissaoA2DP="+((BluetoothA2dp)proxy).isA2dpPlaying(target);
+                            log("ANDROID_PROFILE_"+name, isActive ? "CONECTADO" : "NAO_CONECTADO",
+                                "estado="+state+extra+" (perfil Android; não é conexão RCSP nem codec negociado)");
+                        } catch (Throwable e) {
+                            log("ANDROID_PROFILE_"+name, "ERRO", summarizeError(e));
+                        } finally {
+                            try { adapter().closeProfileProxy(profile, proxy); } catch (Exception ignored) {}
+                        }
+                    }
+                    @Override public void onServiceDisconnected(int profile) {
+                        log("ANDROID_PROFILE_"+name, "SERVICO_DESCONECTADO", "Proxy de perfil não disponível");
+                    }
+                }, which);
+                if (!requested) log("ANDROID_PROFILE_"+name, "INDISPONIVEL", "Sistema recusou a consulta do perfil");
+            } catch (Throwable e) { log("ANDROID_PROFILE_"+name, "ERRO", summarizeError(e)); }
+        }
     }
 
     private void testRaw() {
         if (!hasConnectPermission()) { ensureConnectPermission(); return; }
-        if (readingRaw) { log("SPP", "JA_ATIVO", "Feche antes de tentar novamente"); return; }
+        if (readingRaw || rawSocket != null || "CONECTANDO".equals(rawState)) {
+            log("SPP", "JA_ATIVO", "Feche antes de tentar novamente"); return;
+        }
         if ("CONECTADO".equals(sdkState) || "CONECTANDO".equals(sdkState)) { log("SPP", "BLOQUEADO", "Desconecte o SDK JieLi primeiro"); return; }
         if (!selectDevice()) return;
         new AlertDialog.Builder(this).setTitle("Abrir SPP somente leitura?")
@@ -247,7 +303,7 @@ public final class MainActivity extends Activity {
                     sock = selected.createRfcommSocketToServiceRecord(SPP_UUID);
                     rawSocket = sock;
                     sock.connect();
-                    readingRaw = true; rawState = "ABERTO";
+                    readingRaw = true; rawState = "ABERTO"; rawEverOpened = true;
                     log("SPP", "SOCKET_ABERTO", "Socket RFCOMM estabelecido, aguardando RX; isto não comprova RCSP");
                     InputStream in = sock.getInputStream();
                     byte[] buf = new byte[1024];
@@ -260,9 +316,11 @@ public final class MainActivity extends Activity {
                 } catch (Exception e) {
                     if (readingRaw || rawState.equals("CONECTANDO")) log("SPP", "ERRO", e.getClass().getSimpleName() + ": " + e.getMessage());
                 } finally {
-                    readingRaw = false; rawState = "FECHADO";
+                    readingRaw = false;
                     try { if (sock != null) sock.close(); } catch (IOException ignored) { }
-                    rawSocket = null; log("SPP", "FECHADO", "bytesRX=" + rawBytes);
+                    rawSocket = null;
+                    rawState = "FECHADO";
+                    log("SPP", "FECHADO", "bytesRX=" + rawBytes + "; historicoSocketAberto="+rawEverOpened);
                 }
             })).show();
     }
@@ -281,7 +339,9 @@ public final class MainActivity extends Activity {
     }
     private void connectJieli() {
         if (!hasConnectPermission()) { ensureConnectPermission(); return; }
-        if (readingRaw || rawSocket != null) { log("RCSP", "BLOQUEADO", "Encerre a conexão SPP pura antes"); return; }
+        if (readingRaw || rawSocket != null) {
+            log("RCSP", "BLOQUEADO", "SPP bruto ainda aberto; encerre a conexão e aguarde FECHADO"); return;
+        }
         if (!selectDevice()) return;
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
             new AlertDialog.Builder(this).setTitle("Permissão adicional")
@@ -303,7 +363,8 @@ public final class MainActivity extends Activity {
                     sdkState = "CONECTANDO";
                     jieli.connect(selected);
                 } catch (Throwable e) {
-                    sdkState="ERRO"; log("RCSP", "ERRO_INICIALIZACAO", e.toString());
+                    sdkState="ERRO";
+                    log("RCSP", "ERRO_INICIALIZACAO", summarizeError(e));
                 }
             }).show();
     }
@@ -326,6 +387,32 @@ public final class MainActivity extends Activity {
         log("RCSP", "FECHADO", "Desconexão solicitada");
     }
     void sdkConnected(boolean connected) { sdkState = connected ? "CONECTADO" : "DESCONECTADO"; updateUi(); }
+    void sdkTimeout() { if ("CONECTANDO".equals(sdkState)) { sdkState="TEMPO_ESGOTADO"; updateUi(); } }
+    void rcspDeviceInfo(String summary, String fw, String game) {
+        facts.rcspIdentityResponded = true;
+        facts.rcspIdentity = summary;
+        if (fw != null && !fw.isEmpty()) facts.firmware = fw;
+        if (game != null && !game.isEmpty()) facts.gameMode = game;
+        updateUi();
+    }
+    void rcspTwsInfo(int l,int r,int c) {
+        facts.rcspSettingsResponded = true;
+        facts.rcspLeft = l>=0 && l<=100?l:-1;
+        facts.rcspRight = r>=0 && r<=100?r:-1;
+        facts.rcspCase = c>=0 && c<=100?c:-1;
+        updateUi();
+    }
+    void rcspBattery(Object raw) { facts.rcspBatteryCallback = true; facts.rcspBatteryDetail=String.valueOf(raw); updateUi(); }
+    void rcspAnc(Object mode) { facts.ancMode = String.valueOf(mode); updateUi(); }
+    void rcspEq(Object info) { facts.eqInfo = String.valueOf(info); updateUi(); }
+    private static String summarizeError(Throwable err) {
+        StringBuilder sb = new StringBuilder();
+        for (Throwable e=err; e!=null && sb.length()<650; e=e.getCause()) {
+            if (sb.length()>0) sb.append(" | caused by ");
+            sb.append(e.getClass().getName()).append(": ").append(e.getMessage());
+        }
+        return sb.toString();
+    }
 
     private void toggleMonitor() {
         monitorEnabled = !monitorEnabled;
@@ -345,16 +432,29 @@ public final class MainActivity extends Activity {
         } catch (Exception e) { return "audioIndisponivel:"+e.getMessage(); }
     }
     private void markGesture(String gesture) {
-        if (!monitorEnabled) toggleMonitor();
-        log("GESTO_MANUAL", "MARCADO", gesture+"; antes="+audioSnapshot());
-        main.postDelayed(() -> log("GESTO_AMOSTRA_1S", "AMOSTRA", gesture+"; depois="+audioSnapshot()), 1000);
-        main.postDelayed(() -> log("GESTO_AMOSTRA_3S", "AMOSTRA", gesture+"; depois="+audioSnapshot()), 3000);
-        if (gesture.contains("segurar")) {
-            new AlertDialog.Builder(this).setTitle("Modo jogo")
-                .setMessage("Depois de segurar, ouviu um aviso de modo jogo? Isso é confirmação manual, NÃO leitura do firmware.")
-                .setPositiveButton("Sim", (d,w)->log("MODO_JOGO_MANUAL","SIM",gesture))
-                .setNegativeButton("Não / não sei", (d,w)->log("MODO_JOGO_MANUAL","NAO_CONFIRMADO",gesture)).show();
+        if (gestureWindowOpen) {
+            log("GESTO_MANUAL", "AGUARDE", "Ainda há um gesto em observação; não sobreponha testes");
+            return;
         }
+        if (!monitorEnabled) toggleMonitor();
+        gestureWindowOpen = true;
+        final String before = audioSnapshot();
+        log("GESTO_MANUAL", "JANELA_INICIADA", gesture + "; antes=" + before + "; realize gesto agora");
+        main.postDelayed(() -> log("GESTO_AMOSTRA_1S", "AMOSTRA",
+            gesture + "; depois=" + audioSnapshot()), 1000);
+        main.postDelayed(() -> {
+            String after = audioSnapshot();
+            log("GESTO_AMOSTRA_3S", before.equals(after) ? "SEM_MUDANCA_ANDROID" : "MUDANCA_ANDROID",
+                gesture + "; antes=" + before + "; depois=" + after +
+                "; efeito no Android não comprova a origem Bluetooth");
+            gestureWindowOpen = false;
+            if (gesture.contains("segurar") && !destroyed) {
+                new AlertDialog.Builder(this).setTitle("Modo jogo (confirmação manual)")
+                    .setMessage("Você ouviu um aviso do modo jogo no fone? A resposta é uma observação manual, NÃO estado confirmado pelo firmware.")
+                    .setPositiveButton("Sim", (d,w)->log("MODO_JOGO_MANUAL","SIM",gesture))
+                    .setNegativeButton("Não / não sei", (d,w)->log("MODO_JOGO_MANUAL","NAO_CONFIRMADO",gesture)).show();
+            }
+        }, 3000);
     }
     interface EventSink { void emit(String origin,String state,String note); }
     void log(String source, String state, String note) { runOnUiThread(() -> record(source,state,note)); }
@@ -370,7 +470,9 @@ public final class MainActivity extends Activity {
     }
     private void updateUi() {
         if (status == null || results == null || timeline == null) return;
-        status.setText("SPP bruto: " + rawState + "  |  RX: " + rawBytes + " bytes  |  RCSP: " + sdkState);
+        status.setText("SPP atual: " + rawState + " | já abriu: " + rawEverOpened
+            + " | RX: " + rawBytes + " bytes | SDK: " + sdkState);
+        if (factsPanel != null) factsPanel.setText(facts.summary());
         StringBuilder info = new StringBuilder();
         info.append("Alvo: ").append(selected == null ? "não selecionado" : selected.getName()+" / "+selected.getAddress());
         info.append("\nFonte atual: Android + respostas reais JieLi, se houver.\n");
@@ -402,11 +504,18 @@ public final class MainActivity extends Activity {
         Uri uri = data.getData();
         try {
             JSONObject out = new JSONObject();
-            out.put("appVersion","1.0.0"); out.put("platform","Android");
+            String version = getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+            out.put("appVersion",version); out.put("platform","Android");
+            out.put("diagnosticSchema",2);
             out.put("selectedMac", selected == null ? JSONObject.NULL : selected.getAddress());
-            out.put("sppState",rawState);out.put("sppBytesReceived",rawBytes);
+            out.put("sppState",rawState);out.put("sppEverOpened",rawEverOpened);
+            out.put("sppBytesReceived",rawBytes);
             out.put("rcspTransportStatus",sdkState);
-            out.put("confirmedInternalData","Somente callbacks RCSP explícitos, conferir eventos RCSP_*");
+            out.put("rcspIdentityConfirmed",facts.rcspIdentityResponded);
+            out.put("rcspTwsSettingsConfirmed",facts.rcspSettingsResponded);
+            out.put("deviceMeasurements",facts.asJson());
+            out.put("confirmedInternalData", facts.rcspIdentityResponded || facts.rcspSettingsResponded
+                 ? "Algumas respostas RCSP recebidas; examinar deviceMeasurements" : "NENHUMA RESPOSTA RCSP CONFIRMADA");
             out.put("note","Medição Android não é prova de bateria interna; SDK genérico não confirma suporte do modelo.");
             out.put("events",new JSONArray(events));
             OutputStream stream = getContentResolver().openOutputStream(uri);

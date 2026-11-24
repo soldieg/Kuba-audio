@@ -6,8 +6,8 @@ android {
         applicationId 'com.mali2.inspector'
         minSdk 26
         targetSdk 35
-        versionCode 102
-        versionName '1.0.2'
+        versionCode 110
+        versionName '1.1.0'
     }
     buildTypes {
         release { minifyEnabled false }
@@ -24,8 +24,6 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.aar'])
     implementation 'com.google.code.gson:gson:2.13.1'
     implementation 'androidx.annotation:annotation:1.9.1'
-    // The upstream JieLi RCSP AAR calls androidx.collection.ArrayMap at runtime.
-    // Local AARs do not propagate their POM/transitive AndroidX dependencies.
     implementation 'androidx.collection:collection:1.4.5'
 }
 // Two official JieLi AARs are downloaded by scripts/preparar_sdk_jieli.ps1.
