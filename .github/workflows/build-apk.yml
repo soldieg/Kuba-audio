@@ -17,8 +17,10 @@ jobs:
       - name: Verify hosted runner Android SDK and install required packages
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          command -v sdkmanager
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          SDK_MANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -n "$SDK_MANAGER"
+          echo "Using: $SDK_MANAGER"
+          "$SDK_MANAGER" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Download and verify official JieLi AARs
         run: |
           python3 - <<'PY'
