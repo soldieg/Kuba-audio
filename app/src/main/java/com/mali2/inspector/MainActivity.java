@@ -212,7 +212,16 @@ public final class MainActivity extends Activity {
         if (!hasConnectPermission()) { ensureConnectPermission(); return; }
         if (!selectDevice()) return;
         try {
-            int battery = Build.VERSION.SDK_INT >= 27 ? selected.getBatteryLevel() : -1;
+            // Some Android builds expose a battery getter, but it is not part of
+            // the compile-time public API on Android SDK 35. Never depend on it.
+            int battery = -1;
+            try {
+                java.lang.reflect.Method getter = selected.getClass().getMethod("getBatteryLevel");
+                Object value = getter.invoke(selected);
+                if (value instanceof Integer) battery = (Integer) value;
+            } catch (ReflectiveOperationException | SecurityException unavailable) {
+                // The OS may hide or block non-SDK APIs. RCSP can still provide battery.
+            }
             String b = battery >= 0 && battery <= 100 ? battery + "%" : "NAO_DISPONIVEL (-1)";
             log("ANDROID_BATTERY", battery >= 0 ? "VALOR_REPORTADO_SO" : "NAO_DISPONIVEL", b + "; último nível que o sistema recebeu, não consulta RCSP");
             android.os.ParcelUuid[] uuids = selected.getUuids();

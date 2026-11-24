@@ -53,7 +53,7 @@ Na primeira compilação, são necessárias conexões à internet para Gradle/An
 | Frente | Acesso e evidência |
 |---|---|
 | Emparelhamento e serviços | `getBondedDevices()` / `BluetoothDevice.getUuids()`, origem Android |
-| Nível de bateria | `BluetoothDevice.getBatteryLevel()`; se `-1`, desconhecido |
+| Nível de bateria | tentativa opcional de leitura de bateria do Android (não disponível como API pública garantida no SDK 35); se `-1`, desconhecido |
 | SPP | `createRfcommSocketToServiceRecord(SPP_UUID)` + `connect()`, erro ou socket aberto |
 | RCSP e autenticação | SDK oficial, callback de conexão; **conexão por si só não prova autenticação** |
 | Firmware e identificadores | `requestDeviceInfo()` e callback `DeviceInfo`; apenas valores realmente retornados |

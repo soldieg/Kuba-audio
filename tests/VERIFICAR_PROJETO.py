@@ -14,7 +14,7 @@ assert 'android.permission.READ_EXTERNAL_STORAGE' not in perms
 assert 'android.permission.WRITE_EXTERNAL_STORAGE' not in perms
 main=(root/'app/src/main/java/com/mali2/inspector/MainActivity.java').read_text('utf8')
 bridge=(root/'app/src/main/java/com/mali2/inspector/JieliBridge.java').read_text('utf8')
-for token in ('getBondedDevices()', 'createRfcommSocketToServiceRecord', 'getInputStream()', 'getBatteryLevel()', 'ACTION_CREATE_DOCUMENT', 'BLUETOOTH_CONNECT', 'markGesture', 'rawBytes'):
+for token in ('getBondedDevices()', 'createRfcommSocketToServiceRecord', 'getInputStream()', '"getBatteryLevel"', 'ACTION_CREATE_DOCUMENT', 'BLUETOOTH_CONNECT', 'markGesture', 'rawBytes'):
  assert token in main,token
 for token in ('PREFER_SPP', 'setUseDeviceAuth(true)', 'PROTOCOL_TYPE_SPP', 'requestDeviceInfo', 'getDevSysInfo', 'getDeviceSettingsInfo','getAllVoiceModes','getCurrentVoiceMode','onBatteryChange','onVoiceModeList','safeGetters'):
  assert token in bridge,token
