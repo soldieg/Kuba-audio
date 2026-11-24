@@ -74,5 +74,5 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Cuba Audio v${VERSION} — build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
             --notes "APK de diagnóstico Android (DEBUG). Compilação automatizada aprovada no GitHub Actions. O funcionamento do RCSP com o Kuba Mali 2 depende de teste no aparelho." \
-            --prerelease \
+            --prerelease
           echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
