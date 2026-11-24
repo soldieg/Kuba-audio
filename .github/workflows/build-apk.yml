@@ -43,6 +43,17 @@ jobs:
           gradle-version: '8.9'
       - name: Test offline BTSnoop parser (synthetic target and non-target packets)
         run: python3 tests/TESTAR_BTSNOOP.py
+      - name: Validate ADB collector PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile("tools/COLETAR_ADB.ps1", [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.ToString() }
+            exit 1
+          }
+          Write-Host "ADB PowerShell syntax OK"
       - name: Compile installable debug APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
