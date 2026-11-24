@@ -124,3 +124,19 @@ A biblioteca JieLi é genérica, não específica da Kuba. Uma resposta válida 
 - `scripts/preparar_sdk_jieli.ps1` — download e hash dos dois AAR.
 - `scripts/BUILD_WINDOWS.ps1` e `COMPILAR_APK_WINDOWS.bat` — build local.
 - `.github/workflows/build-apk.yml` — build alternativo na nuvem.
+
+## v1.2.0 — Depuração real via ADB, HCI e canal JieLi
+
+A **v1.2.0** resolve a dependência AndroidX Core ausente (\`ActivityCompat\`), exibe um diagnóstico prévio das classes AndroidX, registra **contagem de RX no transporte SPP/SDK** (sem salvar payload), diferencia perfis de áudio de proxy fechado, agrega leituras repetidas e registra eventos estruturados no Logcat (\`CubaAudio\`).
+
+**Para coletar evidências adicionais**, execute \`COLETAR_ADB.bat\` no Windows. É necessário conectar o Android por USB, ativar Depuração USB e autorizar o PC. A ferramenta procura o ADB do Android SDK ou oferece baixar o *platform-tools* diretamente do Google; requer apenas **um** dispositivo autorizado. O script inicia o aplicativo, aguarda os testes e exporta \`diagnosticos_ADB/<data>/cuba_audio_logcat_filtrado.txt\`, \`bluetooth_dumpsys_trechos.txt\` e \`contexto_android.json\`. O telefone não é roteado pela nuvem.
+
+O botão **Ativar / desativar log técnico JieLi (ADB)** permite depuração avançada do SDK com sua autorização; os logs técnicos podem conter dados sensíveis, portanto revise antes de compartilhar. A coleta de **bugreport/HCI** é opcional e exige confirmação separada. O arquivo completo do bugreport **não deve ser compartilhado sem revisão**.
+
+Consulte [Guia ADB e HCI](tools/GUIA_ADB_HCI.md). Para um arquivo original \`btsnoop_hci.log\` no formato H4 (datalink 1002), execute:
+\`\`\`sh
+python tools/ANALISAR_BTSNOOP.py caminho/para/btsnoop_hci.log --output resumo_hci.json
+\`\`\`
+O analisador detecta apenas conexões do MAC selecionado e metadados dos pacotes: **não descriptografa nada, não decodifica o codec negociado, não reconstitui fragmentos L2CAP e não atesta RCSP**. Seus testes sintéticos rodam no CI via \`python3 tests/TESTAR_BTSNOOP.py\`.
+
+**Limites:** chamadas do SDK oficial só validam firmware e baterias independentes quando uma resposta verdadeira do Mali 2 é recebida. A bateria geral do sistema Android não deve ser repetida como bateria de cada lado. Uma conexão SPP não garante autenticação RCSP. Todas as consultas são deliberadamente iniciadas pelo usuário, sem OTA, comandos de gravação ou tentativas de contorno de autenticação.

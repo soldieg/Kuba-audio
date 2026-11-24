@@ -41,6 +41,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Test offline BTSnoop parser (synthetic target and non-target packets)
+        run: python3 tests/TESTAR_BTSNOOP.py
       - name: Compile installable debug APK
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
