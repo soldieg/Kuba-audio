@@ -1,0 +1,18 @@
+[package]
+name = "mali2_inspector"
+version = "1.2.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+sha2 = "=0.10.9"
+tempfile = "=3.27.0"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.130"
+serialport = "=4.5.0"
+
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "=0.32.3", default-features = false, features = ["default_fonts", "glow"] }
+image = { version = "=0.25.10", default-features = false, features = ["gif", "png"] }
+windows-future = "=0.3.2"
+windows = { version = "=0.62.2", features = ["Devices_Bluetooth", "Devices_Bluetooth_Rfcomm", "Devices_Bluetooth_Advertisement", "Devices_Bluetooth_GenericAttributeProfile", "Foundation", "Foundation_Collections", "Media_Control", "Networking", "Networking_Sockets", "Storage_Streams", "Win32_Devices_FunctionDiscovery", "Win32_Devices_Bluetooth", "Win32_Networking_WinSock", "Win32_System_Com", "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_Media_Multimedia", "Win32_UI_Controls_Dialogs", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_System_Time"] }

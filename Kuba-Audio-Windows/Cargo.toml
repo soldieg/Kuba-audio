@@ -1,0 +1,27 @@
+[package]
+name = "kuba-audio-native"
+version = "0.2.7"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "KUBA_Audio_Nativo"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "=0.29.1", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+image = { version = "=0.25.10", default-features = false, features = ["gif", "png"] }
+open = "5"
+mali2_inspector = { path = "../Investigacao_Firmware_Mali2/Aplicativo_Windows" }
+serialport = "=4.5.0"
+sha2 = "=0.10.9"
+
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.130"
+tempfile = "=3.27.0"
+windows-future = "=0.3.2"
+windows = { version = "=0.62.2", features = ["Devices_Bluetooth", "Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_System_Time", "Win32_Media_Audio", "Win32_UI_Controls_Dialogs"] }
+
+[profile.release]
+lto = "thin"
+strip = true

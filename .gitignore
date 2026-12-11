@@ -6,3 +6,6 @@ app/libs/*.aar
 *.keystore
 *.jks
 .toolcache/
+target/
+*.apk
+*.exe

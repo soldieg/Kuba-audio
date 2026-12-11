@@ -1,0 +1,32 @@
+:root{color-scheme:dark;--bg:#12110e;--surface:#1b1914;--line:#393228;--gold:#f2cd5d;--ink:#fbf8ef;--muted:#cbc2b0;font-family:Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6}
+a{color:var(--gold);text-underline-offset:.2em}
+a:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.shell{width:min(1080px,calc(100% - 36px));margin-inline:auto}
+.topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:18px;padding-block:20px;border-bottom:1px solid var(--line)}
+.logo{display:block;width:88px;height:auto}
+nav,.actions{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}
+nav a{color:var(--ink);font-size:.92rem;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.hero,.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.hero{margin-top:38px;align-items:center;border:1px solid var(--line);border-radius:20px;background:var(--surface);padding:clamp(22px,5vw,56px);gap:34px}
+.label{font:600 .8rem ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--gold)}
+h1,h2,h3,p{margin:0}
+h1,h2{line-height:1.1;letter-spacing:-.04em}
+h1{font-size:clamp(2.6rem,7vw,5rem);margin-block:.3em}
+h2{font-size:clamp(1.6rem,4vw,2.3rem);margin-bottom:20px}
+p:not(.label){color:var(--muted)}
+.intro .actions{margin-top:24px}
+.button{display:inline-block;padding:10px 16px;border:1px solid var(--line);border-radius:9px;background:#242017;color:var(--ink);text-decoration:none;font-weight:600}
+.button:hover{border-color:var(--gold)}
+.primary{background:var(--gold);border-color:var(--gold);color:#17140d}
+.primary:hover{background:#ffe18c}
+.product{display:block;width:min(100%,360px);aspect-ratio:1;object-fit:cover;object-position:center bottom;margin-inline:auto;border-radius:12px;filter:brightness(1.045)}
+.section{margin-block:36px}
+article{padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:grid;align-content:start;justify-items:start;gap:12px}
+article h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px}
+article span{font:500 .8rem ui-monospace,monospace;color:var(--muted)}
+.notes{max-width:75ch;padding-bottom:18px}
+.notes p,.notes .actions{margin-top:14px}
+@media(max-width:680px){.hero,.grid{grid-template-columns:1fr}.hero{margin-top:24px}.product{max-width:280px}.topbar{padding-block:14px}}

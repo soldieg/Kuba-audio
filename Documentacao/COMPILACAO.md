@@ -1,0 +1,28 @@
+# Compilação e testes
+
+## Windows
+
+Use Rust para o alvo `x86_64-pc-windows-msvc`, os componentes C++ do Visual Studio Build Tools e o Windows SDK. Na raiz do repositório:
+
+```powershell
+cargo test --locked --manifest-path Kuba-Audio-Windows/Cargo.toml
+cargo build --release --locked --manifest-path Kuba-Audio-Windows/Cargo.toml
+```
+
+Saída: `Kuba-Audio-Windows/target/release/KUBA_Audio_Nativo.exe`. A dependência Rust de suporte está no próprio repositório.
+
+## Android
+
+Use JDK 17 ou superior, Gradle 8.9, SDK Android API 35 e Build Tools 35. Execute em `Kuba-Control-Android`:
+
+```powershell
+gradle :app:assembleDebug :app:lintDebug
+python tests/VERIFICAR_PROJETO.py
+python tests/verify_sdk_packaging.py app/build/outputs/apk/debug/app-debug.apk
+```
+
+O build local também pode ser iniciado por `COMPILAR_APK_WINDOWS.bat`. O APK distribuído é assinado com chave de desenvolvimento. Uma compilação com outra chave usa certificado diferente e não pode atualizar a instalação existente diretamente.
+
+## Teste com o fone
+
+Emparelhe o fone no sistema, confira os três modos, leia os ganhos e confirme a leitura após cada alteração. Ative **Lembrar ajustes**, reconecte e compare os valores. Teste mídia e volume. No Android, valide a notificação com o app em segundo plano, a animação nos dois sentidos e a confirmação antes de exportar diagnóstico. No Windows, confira a bateria disponível e a exportação dos dados ANC. Registre modelo, sistema e revisão ao comparar resultados de unidades diferentes.
