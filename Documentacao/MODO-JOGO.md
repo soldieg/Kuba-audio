@@ -1,5 +1,7 @@
 # Modo Jogo do Kuba Mali 2
 
+[Read in English](MODO-JOGO.en.md)
+
 O manual descreve manter o sensor do fone esquerdo pressionado por três segundos. O aplicativo não inclui um botão de Modo Jogo porque os ensaios ainda não confirmaram um controle equivalente pelo Bluetooth.
 
 ## Revisão das capturas
