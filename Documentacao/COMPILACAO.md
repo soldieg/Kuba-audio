@@ -1,5 +1,7 @@
 # Compilação e testes
 
+[Read in English](COMPILACAO.en.md)
+
 ## Windows
 
 Use Rust para o alvo `x86_64-pc-windows-msvc`, os componentes C++ do Visual Studio Build Tools e o Windows SDK. Na raiz do repositório:
@@ -22,6 +24,17 @@ python tests/verify_sdk_packaging.py app/build/outputs/apk/debug/app-debug.apk
 ```
 
 O build local também pode ser iniciado por `COMPILAR_APK_WINDOWS.bat`. O APK distribuído é assinado com chave de desenvolvimento. Uma compilação com outra chave usa certificado diferente e não pode atualizar a instalação existente diretamente.
+
+## Site
+
+O GitHub Pages publica a pasta `docs/` de `main`. Não há etapa de compilação web. Para verificar o protocolo, use Node.js 22 ou mais recente na raiz:
+
+```powershell
+node --test tests/anc-web.test.mjs
+python -m http.server 8000 --directory docs
+```
+
+Abra `http://localhost:8000/controles/` no Chrome. O painel usa o contexto seguro de localhost ou HTTPS. Emparelhe o fone no sistema e selecione sua porta SPP. A validação automatizada usa um transporte simulado. Repita com o fone físico em cada plataforma e confirme separadamente a aplicação dos ganhos.
 
 ## Teste com o fone
 

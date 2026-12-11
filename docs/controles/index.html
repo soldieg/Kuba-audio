@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Controle os modos e ganhos de ANC do Kuba Mali 2 direto pelo navegador.">
+  <title>Kuba Mali 2 | Controles de áudio</title>
+  <link rel="icon" href="../assets/kuba-k.png">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="controls.css">
+</head>
+<body>
+  <header class="shell topbar">
+    <a href="https://kuba.audio/" aria-label="Kuba Audio"><img class="logo" src="../assets/logo.png" alt="Kuba"></a>
+    <nav><a href="../" id="back" data-text="home">Início</a><a href="?lang=en" id="language" lang="en">English</a></nav>
+  </header>
+  <main class="shell">
+    <section class="panel" aria-labelledby="title">
+      <div class="panel-media">
+        <img class="product" id="product" src="../assets/mali2-closed.png" alt="" width="360" height="360">
+        <h1 id="title">Kuba Mali 2</h1>
+        <p id="connection-status" class="connection-status" role="status" data-text="offline">Desconectado</p>
+      </div>
+      <div class="panel-controls">
+        <div class="actions">
+          <button type="button" id="connect" class="button primary" data-text="connect">Conectar</button>
+          <button type="button" id="disconnect" class="button" hidden data-text="disconnect">Desconectar</button>
+        </div>
+        <p id="requirements" class="hint" data-text="pair">Emparelhe o Mali 2 no Bluetooth do sistema. Feche os apps de controle antes de conectar por aqui.</p>
+        <p id="feedback" role="status"></p>
+        <fieldset id="live-controls" disabled>
+          <section>
+            <h2 class="label" data-text="modes">Modos de áudio</h2>
+            <div class="actions">
+              <button class="button" type="button" data-mode="normal" aria-pressed="false" data-text="normal">Normal</button>
+              <button class="button" type="button" data-mode="anc" aria-pressed="false" data-text="anc">Cancelamento</button>
+              <button class="button" type="button" data-mode="trans" aria-pressed="false" data-text="trans">Transparência</button>
+            </div>
+          </section>
+          <section>
+            <h2 class="label" data-text="gains">Ganhos dos tipos de áudio</h2>
+            <form id="gain-form">
+              <div class="gain-row">
+                <label for="anc" data-text="gainAnc">Ganho ANC</label>
+                <button class="button step" type="button" data-target="anc" data-step="-1" data-label="ancDown" aria-label="Diminuir ganho ANC">−</button>
+                <input id="anc" type="number" min="-30" max="3" step="0.01" placeholder="—">
+                <button class="button step" type="button" data-target="anc" data-step="1" data-label="ancUp" aria-label="Aumentar ganho ANC">+</button><span>dB</span>
+              </div>
+              <div class="gain-row">
+                <label for="trans" data-text="gainTrans">Ganho de transparência</label>
+                <button class="button step" type="button" data-target="trans" data-step="-1" data-label="transDown" aria-label="Diminuir ganho de transparência">−</button>
+                <input id="trans" type="number" min="-30" max="0" step="0.01" placeholder="—">
+                <button class="button step" type="button" data-target="trans" data-step="1" data-label="transUp" aria-label="Aumentar ganho de transparência">+</button><span>dB</span>
+              </div>
+              <div class="actions">
+                <button id="apply" class="button primary" disabled data-text="apply">Aplicar ganho</button>
+                <button id="restore" class="button" type="button" data-text="restore">Restaurar ganhos</button>
+              </div>
+            </form>
+          </section>
+          <section>
+            <h2 class="label" data-text="diagnostic">Fone e diagnóstico</h2>
+            <div class="actions">
+              <button class="button" type="button" id="read" data-text="read">Ler ganhos ANC</button>
+              <button class="button" type="button" id="info" data-text="info">Dados do fone</button>
+              <button class="button" type="button" id="export" data-text="export">Exportar diagnóstico</button>
+            </div>
+            <pre id="details" hidden></pre>
+          </section>
+        </fieldset>
+        <p class="hint" data-text="limits">Para bateria, mídia, volume do sistema e reaplicação automática de ajustes, use o app nativo.</p>
+      </div>
+    </section>
+  </main>
+  <dialog id="risk">
+    <h2 data-text="riskTitle">Use por sua conta e risco</h2>
+    <p data-text="riskText">Os comandos usados aqui funcionaram na unidade de teste com os apps nativos. Os problemas observados ocorreram em ensaios de funções ainda em investigação. Precisamos testar outras unidades. Alterações podem afetar o funcionamento do fone.</p>
+    <form method="dialog" class="actions">
+      <button class="button" value="cancel" data-text="cancel">Cancelar</button>
+      <button class="button primary" id="accept" value="accept" data-text="accept">Entendi, conectar</button>
+    </form>
+  </dialog>
+  <script type="module" src="controls.mjs"></script>
+</body>
+</html>
