@@ -431,7 +431,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-        setTitle("Cuba Audio");
+        setTitle("Kuba Audio");
         watchBluetooth();
         if (state != null) pendingReport = state.getString("pendingReport");
         mediaCard = new MediaCard(audio, main, payload -> {
