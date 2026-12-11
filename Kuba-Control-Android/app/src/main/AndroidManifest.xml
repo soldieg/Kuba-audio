@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="true"/>
-    <application android:label="Kuba Mali 2" android:icon="@drawable/ic_kuba" android:usesCleartextTraffic="false" android:allowBackup="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="Cuba Audio" android:icon="@drawable/ic_kuba" android:usesCleartextTraffic="false" android:allowBackup="false" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:icon="@drawable/ic_kuba" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

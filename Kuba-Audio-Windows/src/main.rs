@@ -142,7 +142,7 @@ fn run() -> eframe::Result {
     let verify = advanced || std::env::args().any(|arg| arg == "--verificar-visual");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Kuba Mali 2 | Controles de áudio")
+            .with_title("Cuba Audio | Controles de áudio")
             .with_inner_size(if verify { [1312., 850.] } else { [1248., 800.] })
             .with_min_inner_size([320., 480.])
             .with_icon(egui::IconData {
@@ -153,7 +153,7 @@ fn run() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Kuba Mali 2 | Controles de áudio",
+        "Cuba Audio | Controles de áudio",
         options,
         Box::new(move |cc| {
             let mut app = App::new(cc, verify);
@@ -176,7 +176,7 @@ fn main() {
         return;
     }
     if let Err(error) = run() {
-        let message = format!("Não foi possível iniciar Kuba Mali 2.\n\n{error}");
+        let message = format!("Não foi possível iniciar Cuba Audio.\n\n{error}");
         eprintln!("{message}");
         let _ = std::fs::write(std::env::temp_dir().join("KUBA_Audio_erro.txt"), message);
         std::process::exit(1);

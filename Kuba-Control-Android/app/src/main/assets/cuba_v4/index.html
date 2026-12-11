@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kuba Mali 2 | Controles de áudio</title>
+<title>Cuba Audio | Controles de áudio</title>
 <link rel="icon" type="image/png" href="assets/kuba-k.png">
 <meta name="description" content="Controlador experimental independente para o Mali 2; não é um site oficial da Kuba.">
 <style>
@@ -30,6 +30,10 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 @media(max-width:700px){.shell{width:calc(100% - 32px)}.topbar{padding:12px 0 16px;gap:12px;min-height:0;flex-wrap:wrap}.brand{gap:10px}.brand-logo{width:58px;height:25px}.brand .mono-label{font-size:11px;letter-spacing:1.2px}.brand-rule{height:20px}.connection{gap:8px;padding:5px 6px 5px 10px;min-height:44px}.status{font-size:11px;line-height:16px;gap:7px}.connect{font-size:12px;min-height:34px;padding:7px 12px}.dot{width:7px;height:7px}main{padding-top:28px}.section-title{margin-bottom:14px}.devices{gap:10px}.pill{min-height:66px;padding:6px 14px 6px 6px;gap:10px}.photo{width:50px;height:50px}.device-wordmark{height:22px;margin:0}.device-label{gap:5px}.sub{font-size:11px;line-height:15px}.panel{margin-top:28px;padding:20px;gap:24px;grid-template-columns:minmax(0,1fr);border-radius:18px}.panel-image{max-width:260px;margin:0 auto}.title-wordmark{height:44px}.eyebrow{margin-bottom:12px}.panel-copy p{font-size:14px}}
 @media(max-width:500px){.connection{width:100%;justify-content:space-between}.status{min-width:0;white-space:normal}.pill{padding-right:13px}.devices{gap:8px}}
 @media(max-width:360px){.pill{gap:8px;padding-right:10px}.photo{width:44px;height:44px}.sub{font-size:10px}.device-wordmark{height:20px}.panel{padding:16px}}
+.mode-options{display:grid;grid-template-columns:.8fr 1.15fr 1.15fr;gap:6px;width:100%}
+.mode-options .act{min-width:0;min-height:46px;padding:6px 2px;font-size:clamp(11px,3.7vw,14px);overflow-wrap:anywhere}
+.gain-limits{display:inline-flex;gap:6px}
+.gain-limits .act{min-height:42px;padding-inline:8px}
 </style>
 <style>
 .preview-shell{padding:0 0 42px}body.phone{max-width:420px;margin:auto}.preview-tools{display:flex;justify-content:flex-end;gap:10px;padding-top:12px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
@@ -90,13 +94,17 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 
 .mali-panel .panel-media{display:grid;justify-items:center;align-content:start;gap:12px;text-align:center}
 .mali-panel .panel-image{width:min(100%,260px);aspect-ratio:1;object-position:center bottom;background:#fff;filter:brightness(1.045)}
+.mode-options{display:grid;grid-template-columns:.8fr 1.15fr 1.15fr;gap:6px;width:100%}
+.mode-options .act{min-width:0;min-height:46px;padding:6px 2px;font-size:clamp(11px,3.7vw,14px);overflow-wrap:anywhere}
+.gain-limits{display:inline-flex;gap:6px}
+.gain-limits .act{min-height:42px;padding-inline:8px}
 </style>
 </head><body class="phone">
 <div class="shell preview-shell">
 
 <header class="topbar">
-<div class="brand"><img class="brand-logo" src="assets/logo.png" alt="Kuba Audio"><span class="brand-rule"></span><span class="mono-label">Controles de áudio</span></div>
-<div class="connection"><div class="status top-status"><span id="top-dot" class="dot"></span><b id="top-status">Bluetooth desconectado</b></div>
+<div class="brand"><img class="brand-logo" src="assets/logo.png" alt="Cuba Audio"><span class="brand-rule"></span><span class="mono-label">Controles de áudio</span></div>
+<div class="connection"><div class="status top-status"><span id="top-dot" class="dot"></span><b id="top-status">Aparelho desconectado</b></div>
 <button id="connect" type="button" class="connect">Conectar</button></div>
 </header>
 <main>
@@ -112,10 +120,10 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 <div class="panel-copy">
 <div class="device-info"><span>Bateria geral <b id="battery">—</b></span><span>Modo <b class="mode-state" id="mode">Não conectado</b></span></div>
 <div class="controls">
-<section><div class="compact-row mode-heading"><h3 class="mono-label">Modos de áudio</h3><label class="cache-toggle" title="Guarda o modo e os ganhos confirmados"><input id="remember-settings" type="checkbox">Lembrar ajustes</label></div><div class="compact-row"><button class="act" data-mode="normal" type="button">Normal</button><button class="act" data-mode="anc" type="button">Cancelamento</button><button class="act" data-mode="transparencia" type="button">Transparente</button></div></section>
+<section><div class="compact-row mode-heading"><h3 class="mono-label">Modos de áudio</h3><label class="cache-toggle" title="Guarda o modo e os ganhos confirmados"><input id="remember-settings" type="checkbox">Lembrar ajustes</label></div><div class="mode-options"><button class="act" data-mode="normal" type="button">Normal</button><button class="act" data-mode="anc" type="button">Cancelamento</button><button class="act" data-mode="transparencia" type="button">Transparente</button></div></section>
 <section><h3 class="mono-label">Ganho dos tipos de áudio</h3>
 <div class="gain-row" data-kind="anc"><span class="gain-label">Ganho ANC</span><button class="act step" type="button" data-step="-1" aria-label="Diminuir ganho ANC">−</button><input aria-label="Ganho ANC em decibéis" inputmode="decimal" readonly placeholder="—"><button class="act step" type="button" data-step="1" aria-label="Aumentar ganho ANC">+</button><span>dB</span></div>
-<div class="gain-row" data-kind="trans"><span class="gain-label">Ganho de transparência</span><button class="act step" type="button" data-step="-1" aria-label="Diminuir ganho de transparência">−</button><input aria-label="Ganho de transparência em decibéis" inputmode="decimal" readonly placeholder="—"><button class="act step" type="button" data-step="1" aria-label="Aumentar ganho de transparência">+</button><span>dB</span></div>
+<div class="gain-row" data-kind="trans"><span class="gain-label">Ganho de transparência</span><button class="act step" type="button" data-step="-1" aria-label="Diminuir ganho de transparência">−</button><input aria-label="Ganho de transparência em decibéis" inputmode="decimal" readonly placeholder="—"><button class="act step" type="button" data-step="1" aria-label="Aumentar ganho de transparência">+</button><span>dB</span><span class="gain-limits"><button class="act" type="button" data-limit="-30" aria-label="Ganho mínimo de transparência, menos 30 dB">Mín.</button><button class="act" type="button" data-limit="0" aria-label="Ganho máximo de transparência, zero dB">Máx.</button></span></div>
 <div class="compact-row" style="margin-top:9px"><button id="apply" class="act primary" type="button">Aplicar ganho</button><button id="reset" class="act" type="button">Restaurar ganhos</button></div>
 </section>
 <section aria-labelledby="midia">
@@ -145,12 +153,11 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
-const demo={connected:false,battery:null,mode:null,gains:{anc:null,trans:null}};
-const state={...demo};
+const state={connected:false,controlsReady:false,bluetoothEnabled:true,battery:null,mode:null,gains:{anc:null,trans:null}};
 const labels={normal:'Normal',anc:'Cancelamento',transparencia:'Transparente'};
 let staged={};let busy=false;
 const rows=[...document.querySelectorAll('.gain-row')];
-const controls=[...document.querySelectorAll('[data-mode],.gain-row input,.step,#reset,[aria-labelledby=diagnostico] [data-command]')];
+const controls=[...document.querySelectorAll('[data-mode],.gain-row input,.step,[data-limit],#reset,[aria-labelledby=diagnostico] [data-command]')];
 const hardware=new Set(['ganhos','info','exportar-anc']);
 const mediaVolume=el('media-volume');
 mediaVolume.oninput=()=>{el('volume-level').textContent=mediaVolume.value+'%';};
@@ -191,21 +198,23 @@ function updateConnectionArt(){
 }
 function refresh(){
  remember.disabled=busy;
- el('restore-all').disabled=busy||!state.connected;
- el('connect').textContent=state.connected?'Conectado':'Conectar';el('connect').disabled=busy||state.connected;
- el('top-status').textContent=state.connected?'Kuba Mali 2 · Bluetooth conectado':'Bluetooth desconectado';
+ el('restore-all').disabled=busy||!state.controlsReady;
+ el('connect').textContent=state.connected?(state.controlsReady?'Conectado':busy?'Lendo…':'Sincronizar'):'Conectar';
+ el('connect').disabled=busy||state.controlsReady;
+ el('top-status').textContent=!state.bluetoothEnabled?'Bluetooth desligado':!state.connected?'Aparelho desconectado':
+   state.controlsReady?'Kuba Mali 2 conectado':busy?'Lendo dados do Kuba Mali 2…':'Kuba Mali 2 conectado ao Android';
  el('top-dot').style.background=state.connected?'var(--success)':'#be7869';
  updateConnectionArt();
  el('battery').textContent=state.battery==null?'—':state.battery+'%';
- el('mode').textContent=state.connected?(labels[state.mode]||'Não informado'):'Não conectado';
+ el('mode').textContent=state.connected?(labels[state.mode]||'Não confirmado'):'Não conectado';
  for(const control of controls){
-   control.disabled=busy||(!state.connected&&(control.matches('[data-mode],.gain-row input,.step,#reset')||hardware.has(control.dataset.command)));
+   control.disabled=busy||(!state.controlsReady&&(control.matches('[data-mode],.gain-row input,.step,[data-limit],#reset')||hardware.has(control.dataset.command)));
    if(control.dataset.mode)control.setAttribute('aria-pressed',String(control.dataset.mode===state.mode));
  }
  for(const row of rows){const input=row.querySelector('input');const value=staged[row.dataset.kind]??state.gains[row.dataset.kind];
    if(document.activeElement!==input||input.readOnly)input.value=value==null?'':Number(value).toFixed(2).replace('.',',');
  }
- el('apply').disabled=busy||!state.connected||Object.keys(staged).length===0;
+ el('apply').disabled=busy||!state.controlsReady||Object.keys(staged).length===0;
 }
 function message(value){el('message').textContent=value;}
 function stage(row,value){
@@ -233,6 +242,7 @@ for(const row of rows){
  input.onclick=()=>{input.readOnly=false;input.select();};
  input.onkeydown=e=>{if(e.key==='Enter')input.blur();if(e.key==='Escape'){input.readOnly=true;refresh();input.blur();}};
  input.onblur=()=>{if(!input.readOnly){input.readOnly=true;if(input.value.trim())stage(row,Number(input.value.replace(',','.')));else refresh();}};
+ for(const button of row.querySelectorAll('[data-limit]'))button.onclick=()=>stage(row,Number(button.dataset.limit));
  for(const button of row.querySelectorAll('.step'))button.onclick=()=>{
     const current=staged[kind]??state.gains[kind];
     if(current==null){message('Use “Ler ganhos ANC” antes de ajustar.');return;}

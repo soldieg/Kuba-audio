@@ -9,7 +9,7 @@ O **Kuba Audio** é um aplicativo independente para ajustar o **Kuba Mali 2**, f
 | Plataforma | Versão | Download |
 | --- | --- | --- |
 | Windows | 0.2.7 | [Executável (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/windows-v0.2.7/Kuba-Mali-2-Windows-0.2.7.exe) |
-| Android 8 ou superior | 1.2.8 | [Aplicativo (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.8/Kuba-Mali-2-Android-1.2.8.apk) |
+| Android 8 ou superior | 1.2.9 | [Aplicativo (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.9/Cuba-Audio-Android-1.2.9.apk) |
 
 Emparelhe o Mali 2 nas configurações Bluetooth do sistema antes de abrir o app. Os modos disponíveis são **Normal**, **Cancelamento de ruído (ANC)** e **Transparência**. Você pode consultar, ajustar e restaurar os ganhos de cancelamento e transparência nos dois lados. Nos apps nativos, **Lembrar ajustes** reaplica o modo confirmado e os ganhos salvos para o mesmo fone.
 
@@ -30,7 +30,7 @@ O **equalizador interno** segue em investigação. O **Modo Jogo** existe no fon
 | Platform | Version | Download |
 | --- | --- | --- |
 | Windows | 0.2.7 | [Executable (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/windows-v0.2.7/Kuba-Mali-2-Windows-0.2.7.exe) |
-| Android 8 and later | 1.2.8 | [App (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.8/Kuba-Mali-2-Android-1.2.8.apk) |
+| Android 8 and later | 1.2.9 | [App (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.9/Cuba-Audio-Android-1.2.9.apk) |
 
 Pair the earbuds in your system Bluetooth settings first. Switch among **Normal**, **Noise Cancellation (ANC)**, and **Transparency** modes. Read, adjust, and restore noise cancellation and transparency gain on both sides. In the native apps, **Remember settings** reapplies the last confirmed mode and saved gain values to the same headset.
 

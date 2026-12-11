@@ -3,12 +3,16 @@ package com.mali2.inspector;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothSocket;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.os.Build;
@@ -28,7 +32,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,7 +46,6 @@ public final class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayList<JSONObject> events = new ArrayList<>();
-    private final ArrayList<BluetoothDevice> paired = new ArrayList<>();
     private BluetoothSocket identitySocket;
     private final java.util.concurrent.ConcurrentHashMap<String, AncIdentity.Mode> confirmedModes =
         new java.util.concurrent.ConcurrentHashMap<>();
@@ -57,12 +59,63 @@ public final class MainActivity extends Activity {
     private android.webkit.WebView v4;
     private boolean v4Ready;
     private BluetoothDevice v4Target;
-    private boolean v4NeedsGains;
+    private static final String ACTION_BATTERY_LEVEL = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED";
+    private static final String EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL";
+    private static final long BATTERY_REFRESH_MS = 60_000;
+    private BluetoothProfile a2dp;
+    private boolean profileRequested;
+    private boolean bluetoothReceiverRegistered;
+    private boolean v4ControlsReady;
+    private int syncAttempts;
     private boolean v4ClearDraft;
     private int[] v4GainBits;
-    private final android.media.AudioDeviceCallback v4AudioCallback = new android.media.AudioDeviceCallback() {
-        @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] devices) { updateV4Connection(); }
-        @Override public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] devices) { updateV4Connection(); }
+    private final java.util.HashMap<BluetoothDevice, Integer> batteryLevels = new java.util.HashMap<>();
+    private final Runnable refreshBattery = () -> {
+        updateV4Connection();
+        scheduleBatteryRefresh();
+    };
+    private final Runnable retrySync = this::syncConnectedDevice;
+
+    private final BluetoothProfile.ServiceListener profileListener = new BluetoothProfile.ServiceListener() {
+        @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+            if (destroyed) {
+                BluetoothAdapter bluetooth = adapter();
+                if (bluetooth != null) bluetooth.closeProfileProxy(profile, proxy);
+                return;
+            }
+            a2dp = proxy;
+            updateV4Connection();
+        }
+
+        @Override public void onServiceDisconnected(int profile) {
+            a2dp = null;
+            updateV4Connection();
+        }
+    };
+
+    private final BroadcastReceiver bluetoothReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+                if (!bluetoothEnabled()) batteryLevels.clear();
+                updateV4Connection();
+                return;
+            }
+            BluetoothDevice device = Build.VERSION.SDK_INT >= 33
+                ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
+                : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (device == null || !isMali2(device)) return;
+            if (ACTION_BATTERY_LEVEL.equals(action)) {
+                int level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1);
+                if (level >= 0 && level <= 100) batteryLevels.put(device, level);
+                else batteryLevels.remove(device);
+                if (foreground && device.equals(v4Target)) publishV4(null);
+                return;
+            }
+            int state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
+            if (state == BluetoothProfile.STATE_DISCONNECTED) batteryLevels.remove(device);
+            updateV4Connection();
+        }
     };
 
     private void showV4() {
@@ -89,82 +142,140 @@ public final class MainActivity extends Activity {
                 }
             });
             v4.loadUrl(V4_PAGE);
-            if (audio != null) audio.registerAudioDeviceCallback(v4AudioCallback, main);
         }
+        android.widget.FrameLayout content = new android.widget.FrameLayout(this);
+        content.setBackgroundColor(0xFF100E0C);
+        content.addView(v4, new android.widget.FrameLayout.LayoutParams(-1, -1));
         if (Build.VERSION.SDK_INT >= 35) {
-            v4.setOnApplyWindowInsetsListener((view, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets safeArea = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
                 return insets;
             });
         }
-        setContentView(v4);
+        setContentView(content);
+        content.requestApplyInsets();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (v4 != null && hasConnectPermission()) listDevices();
         updateV4Connection();
+        scheduleBatteryRefresh();
+    }
+
+    private boolean bluetoothEnabled() {
+        BluetoothAdapter bluetooth = adapter();
+        return bluetooth != null && bluetooth.isEnabled();
+    }
+
+    private void watchBluetooth() {
+        if (!bluetoothReceiverRegistered) {
+            IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+            filter.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+            filter.addAction(ACTION_BATTERY_LEVEL);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(bluetoothReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(bluetoothReceiver, filter);
+            }
+            bluetoothReceiverRegistered = true;
+        }
+    }
+
+    private void scheduleBatteryRefresh() {
+        main.removeCallbacks(refreshBattery);
+        if (foreground && v4Target != null) main.postDelayed(refreshBattery, BATTERY_REFRESH_MS);
     }
 
     private void updateV4Connection() {
-        if (!v4Ready || audio == null || !foreground) return;
+        if (!v4Ready || !foreground || destroyed) return;
         BluetoothDevice connected = null;
-        if (hasConnectPermission()) {
-            for (android.media.AudioDeviceInfo output : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                if (output.getType() != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) continue;
-                for (BluetoothDevice device : paired) {
-                    if (!isMali2(device)) continue;
-                    String address = Build.VERSION.SDK_INT >= 28 ? output.getAddress() : "";
-                    boolean match = !address.isEmpty()
-                        ? device.getAddress().equalsIgnoreCase(address)
-                        : paired.size() == 1 && android.text.TextUtils.equals(bluetoothName(device), output.getProductName());
-                    if (match) { connected = device; break; }
+        if (hasConnectPermission() && bluetoothEnabled()) {
+            BluetoothAdapter bluetooth = adapter();
+            try {
+                if (!profileRequested) {
+                    profileRequested = bluetooth.getProfileProxy(this, profileListener, BluetoothProfile.A2DP);
                 }
-                if (connected != null) break;
-            }
-        }
-        if (!java.util.Objects.equals(v4Target, connected)) {
-            if (v4Target != null) confirmedModes.remove(v4Target.getAddress());
-            v4Target = connected;
-            v4.evaluateJavascript("window.kubaDeviceDetails('')", null);
-            v4GainBits = null;
-            v4NeedsGains = connected != null;
-            v4ClearDraft = true;
-        }
-        publishV4(null);
-        if (v4NeedsGains && !ancBusy() && v4Target != null) {
-            v4NeedsGains = false;
-            runAncOn(v4Target, "ANC_GANHOS", (session, device) -> {
-                String address = device.getAddress();
-                if (cacheEnabled() && address.equals(eqPrefs().getString("deviceCache", null))) {
-                    String storedGains = eqPrefs().getString("gainCache", null);
-                    String storedMode = eqPrefs().getString("modeCache", null);
-                    if (storedGains != null || storedMode != null) {
-                        if (storedGains != null) {
-                            try {
-                                JSONArray array = new JSONArray(storedGains);
-                                if (array.length() != 4) throw new JSONException("Ganhos incompletos");
-                                int[] values = new int[4];
-                                for (int i = 0; i < values.length; i++) values[i] = array.getInt(i);
-                                session.applyProfileGains(values);
-                            } catch (JSONException error) { throw new IOException("Cache de ganhos inválido", error); }
-                        }
-                        if (storedMode != null) {
-                            AncIdentity.Mode mode;
-                            try { mode = AncIdentity.Mode.valueOf(storedMode); }
-                            catch (IllegalArgumentException error) { throw new IOException("Cache de modo inválido", error); }
-                            session.setMode(mode);
-                            rememberMode(device, mode);
-                        }
-                        pushV4Gains(device, session.readProfileGains(), false);
-                        return "Ajustes recuperados do cache.";
+                if (a2dp != null) {
+                    for (BluetoothDevice device : a2dp.getConnectedDevices()) {
+                        if (!isMali2(device)) continue;
+                        if (device.equals(v4Target)) { connected = device; break; }
+                        if (connected == null) connected = device;
                     }
                 }
-                pushV4Gains(device, session.readProfileGains(), false);
-                return "Ganhos atuais lidos.";
-            });
+            } catch (SecurityException ignored) { }
         }
+        if (!java.util.Objects.equals(v4Target, connected)) {
+            main.removeCallbacks(retrySync);
+            if (v4Target != null) {
+                confirmedModes.remove(v4Target.getAddress());
+                batteryLevels.remove(v4Target);
+                closeIdentitySocket(identitySocket);
+            }
+            v4Target = connected;
+            v4ControlsReady = false;
+            v4GainBits = null;
+            syncAttempts = 0;
+            v4ClearDraft = true;
+            showDeviceDetails("");
+            scheduleBatteryRefresh();
+            syncConnectedDevice();
+        }
+        publishV4(null);
+    }
+
+    private void onConnectPressed() {
+        updateV4Connection();
+        if (!hasConnectPermission()) {
+            ensureConnectPermission();
+        } else if (v4Target != null) {
+            if (ancBusy()) return;
+            main.removeCallbacks(retrySync);
+            syncAttempts = 0;
+            syncConnectedDevice();
+        } else {
+            startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+        }
+    }
+
+    private void syncConnectedDevice() {
+        BluetoothDevice target = v4Target;
+        if (!foreground || target == null || ancBusy()) return;
+        syncAttempts++;
+        runAncOn(target, "SINCRONIZACAO", (session, device) -> {
+            pushV4Gains(device, session.readProfileGains(), false, false);
+            String address = device.getAddress();
+            if (!cacheEnabled() || !address.equals(eqPrefs().getString("deviceCache", null))) {
+                return "Ganhos atuais lidos.";
+            }
+            String storedGains = eqPrefs().getString("gainCache", null);
+            String storedMode = eqPrefs().getString("modeCache", null);
+            if (storedGains != null) {
+                try {
+                    JSONArray array = new JSONArray(storedGains);
+                    if (array.length() != 4) throw new JSONException("Ganhos incompletos");
+                    int[] values = new int[4];
+                    for (int i = 0; i < values.length; i++) values[i] = array.getInt(i);
+                    session.applyProfileGains(values);
+                    pushV4Gains(device, session.readProfileGains(), false);
+                } catch (JSONException error) {
+                    throw new IOException("Cache de ganhos inválido", error);
+                }
+            }
+            if (storedMode != null) {
+                AncIdentity.Mode mode;
+                try { mode = AncIdentity.Mode.valueOf(storedMode); }
+                catch (IllegalArgumentException error) { throw new IOException("Cache de modo inválido", error); }
+                session.setMode(mode);
+                rememberMode(device, mode);
+            }
+            return storedGains != null || storedMode != null
+                ? "Ajustes salvos recuperados e conferidos." : "Ganhos atuais lidos.";
+        }, result -> {
+            if (!target.equals(v4Target) || v4ControlsReady || !foreground) return;
+            if (syncAttempts < 3) main.postDelayed(retrySync, 2500L * syncAttempts);
+        });
     }
 
     private double v4PairDb(int offset) {
@@ -181,7 +292,10 @@ public final class MainActivity extends Activity {
         try {
             JSONObject update = new JSONObject();
             update.put("connected", v4Target != null);
-            update.put("battery", JSONObject.NULL);
+            Integer battery = v4Target == null ? null : batteryLevels.get(v4Target);
+            update.put("battery", battery == null ? JSONObject.NULL : battery);
+            update.put("bluetoothEnabled", bluetoothEnabled());
+            update.put("controlsReady", v4ControlsReady);
             update.put("busy", ancBusy());
             AncIdentity.Mode mode = v4Target == null ? null : confirmedModes.get(v4Target.getAddress());
             update.put("mode", mode == null ? JSONObject.NULL : mode.name().toLowerCase(Locale.ROOT));
@@ -200,10 +314,15 @@ public final class MainActivity extends Activity {
     }
 
     private void pushV4Gains(BluetoothDevice target, int[] values, boolean clearDraft) {
+        pushV4Gains(target, values, clearDraft, true);
+    }
+
+    private void pushV4Gains(BluetoothDevice target, int[] values, boolean clearDraft, boolean saveCache) {
         main.post(() -> {
             if (!target.equals(v4Target) || destroyed) return;
             v4GainBits = values;
-            if (cacheEnabled()) saveDeviceCache();
+            v4ControlsReady = true;
+            if (saveCache && cacheEnabled()) saveDeviceCache();
             v4ClearDraft |= clearDraft;
             publishV4(null);
         });
@@ -248,7 +367,7 @@ public final class MainActivity extends Activity {
     private void handleV4(JSONObject request) throws JSONException {
         switch (request.getString("action")) {
             case "connect":
-                startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+                onConnectPressed();
                 return;
             case "mode":
                 if (v4Target == null) return;
@@ -312,7 +431,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-        setTitle("Kuba Mali 2");
+        setTitle("Cuba Audio");
+        watchBluetooth();
         if (state != null) pendingReport = state.getString("pendingReport");
         mediaCard = new MediaCard(audio, main, payload -> {
             if (v4Ready && !destroyed) v4.evaluateJavascript("window.kubaMedia(" + payload + ")", null);
@@ -326,7 +446,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQUEST_CONNECT);
         } else {
-            listDevices();
+            updateV4Connection();
             requestConnectionNoticePermission();
         }
     }
@@ -347,7 +467,6 @@ public final class MainActivity extends Activity {
         boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         if (requestCode == REQUEST_CONNECT) {
             if (granted) {
-                listDevices();
                 updateV4Connection();
                 requestConnectionNoticePermission();
             } else log("PERMISSAO", "NEGADA", "BLUETOOTH_CONNECT é necessária para listar e conectar");
@@ -358,21 +477,6 @@ public final class MainActivity extends Activity {
         BluetoothManager mgr = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
         return mgr == null ? null : mgr.getAdapter();
     }
-    private void listDevices() {
-        paired.clear();
-        if (!hasConnectPermission()) return;
-        try {
-            BluetoothAdapter bluetooth = adapter();
-            if (bluetooth == null || !bluetooth.isEnabled()) return;
-            Set<BluetoothDevice> bonded = bluetooth.getBondedDevices();
-            if (bonded != null) for (BluetoothDevice device : bonded) {
-                if (isMali2(device)) paired.add(device);
-            }
-        } catch (SecurityException denied) {
-            publishV4("Permita Dispositivos próximos para localizar o fone.");
-        }
-    }
-
     @FunctionalInterface
     private interface AncAction {
         String run(AncIdentity.Session session, BluetoothDevice target) throws IOException;
@@ -501,6 +605,7 @@ public final class MainActivity extends Activity {
                         main.removeCallbacks(timeout);
                         if (identitySocket == socket) identitySocket = null;
                         updateV4Connection();
+                        if (!v4ControlsReady && syncAttempts == 0) syncConnectedDevice();
                     });
                 }
                 if (completed != null) {
@@ -613,11 +718,17 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         foreground = true;
-        if (v4Ready) mediaCard.start();
+        if (v4Ready) {
+            mediaCard.start();
+            updateV4Connection();
+            if (!v4ControlsReady && syncAttempts < 3) syncConnectedDevice();
+        }
     }
 
     @Override protected void onStop() {
         foreground = false;
+        main.removeCallbacks(refreshBattery);
+        main.removeCallbacks(retrySync);
         mediaCard.stop();
         super.onStop();
     }
@@ -625,7 +736,9 @@ public final class MainActivity extends Activity {
         destroyed = true;
         mediaCard.stop();
         main.removeCallbacksAndMessages(null);
-        if (audio != null && v4 != null) audio.unregisterAudioDeviceCallback(v4AudioCallback);
+        if (bluetoothReceiverRegistered) unregisterReceiver(bluetoothReceiver);
+        BluetoothAdapter bluetooth = adapter();
+        if (bluetooth != null && a2dp != null) bluetooth.closeProfileProxy(BluetoothProfile.A2DP, a2dp);
         if (v4 != null) {
             v4.removeJavascriptInterface("KubaNative");
             if (v4.getParent() instanceof android.view.ViewGroup) {
