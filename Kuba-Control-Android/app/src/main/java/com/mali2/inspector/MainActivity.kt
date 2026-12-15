@@ -74,6 +74,26 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private val mic by lazy { MicTest(this) { evaluate("kubaMic", it.toString()) } }
     private val micRequest = 812
+    private var ambientRequest = false
+    private fun startInput() {
+        if (!ambientRequest) return mic.start()
+        ambientRequest = false
+        val device = target
+        if (device == null || !hasConnectPermission() || busy || Build.VERSION.SDK_INT < 31 ||
+            confirmedMode !in listOf(AncIdentity.Mode.NORMAL, AncIdentity.Mode.ANC)) {
+            evaluate("kubaMic", JSONObject().put("state","noRoute").toString())
+            return
+        }
+        mic.monitor(device.address) { selected ->
+            if (target == device && foreground && !disposed && !busy && confirmedMode != selected &&
+                confirmedMode in listOf(AncIdentity.Mode.NORMAL, AncIdentity.Mode.ANC)) {
+                runAnc("ANC_MODO") {
+                    mode(selected)
+                    getString(R.string.mode_ok, modeName(selected))
+                }
+            }
+        }
+    }
     private var pendingReport: String? = null
     private var foreground = false
     private var disposed = false
@@ -258,7 +278,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == micRequest) {
             if (foreground && !disposed) {
-                if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) mic.start()
+                if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startInput()
                 else evaluate("kubaMic", JSONObject().put("state","denied").toString())
             }
             return
@@ -306,6 +326,7 @@ class MainActivity : Activity() {
         target?.let { batteryLevels.remove(it) }
         closeSocket(socketInUse)
         socketInUse = null
+        if (mic.adaptive) mic.clear()
         target = next
         evaluate("kubaFilters", "null")
         confirmedMode = null
@@ -509,6 +530,7 @@ class MainActivity : Activity() {
         readGains(resources.getStringArray(R.array.gain_names), getString(R.string.linear))
 
     private fun handle(request: JSONObject) {
+        if (mic.adaptive && request.getString("action") !in listOf("mic-clear","mic-auto","mic-record")) mic.clear()
         when (request.getString("action")) {
             "read-filters" -> runAnc("ANC_FILTROS") {
                 val response = JSONArray(session.readFilters()).toString()
@@ -517,8 +539,9 @@ class MainActivity : Activity() {
                 }
                 getString(R.string.filters_loaded)
             }
-            "mic-record" -> {
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) mic.start()
+            "mic-record", "mic-auto" -> {
+                ambientRequest = request.getString("action") == "mic-auto"
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startInput()
                 else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),micRequest)
             }
             "mic-play" -> mic.listen()

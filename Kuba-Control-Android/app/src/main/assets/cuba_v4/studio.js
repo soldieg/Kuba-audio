@@ -528,6 +528,8 @@
   );
   const actions = row(mic);
   const record = btn(actions, tx('Gravar 5 s', 'Record 5 s'), () => dispatch('mic-record'));
+  label(mic,tx('Experimental · Android 12+. Selecione Normal ou ANC. O microfone do Mali 2 pode reduzir a qualidade da música. Alterna os modos por 60 s e mantém o último.', 'Experimental · Android 12+. Select Normal or ANC. Mali 2 microphone may reduce music quality. Switches modes for 60 s and keeps the last one.'));
+  const auto = btn(actions, tx('ANC adaptativo · 60 s','Adaptive ANC · 60 s'), () => dispatch('mic-auto'));
   const play = btn(actions, tx('Ouvir', 'Listen'), () => dispatch('mic-play'));
   const clear = btn(actions, tx('Apagar', 'Discard'), () => {
     reference = null;
@@ -543,7 +545,7 @@
     reading = label(mic, '');
   window.kubaMic = (d) => {
     last = d;
-    record.disabled = d.state === 'recording';
+    auto.disabled = record.disabled = d.state === 'recording' || d.state === 'ambient';
     play.disabled = ref.disabled = d.state !== 'ready';
     clear.disabled = d.state === 'idle';
     clear.textContent = record.disabled ? tx('Cancelar', 'Cancel') : tx('Apagar', 'Discard');
@@ -551,6 +553,9 @@
     if (!d.bands) {
       reading.textContent =
         {
+          ambient: d.seconds ? 'Mali 2 · ' + d.seconds + '/60 s · ' + d.rms.toFixed(1) + ' dBFS' : tx('Conferindo o microfone do Mali 2…','Checking Mali 2 microphone…'),
+          ended: tx('Teste encerrado. Confira o modo ativo.', 'Test ended. Check active mode.'),
+          noRoute: tx('Confira Android 12+, modo Normal ou ANC e microfone Bluetooth do Mali 2 disponível fora de chamada.', 'Check Android 12+, Normal or ANC mode and Mali 2 Bluetooth microphone outside calls.'),
           denied: tx('Permita o microfone para testar.', 'Allow microphone access to test.'),
           error: tx('Entrada ou reprodução indisponível.', 'Input or playback unavailable.'),
           recording: tx('Gravando…', 'Recording…'),

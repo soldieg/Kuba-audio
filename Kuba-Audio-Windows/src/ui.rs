@@ -586,7 +586,12 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                 ui.spacing_mut().item_spacing = vec2(10., 8.);
                 panel.microphone(ui);
                 ui.separator();
-                state.recorder.show(ui);
+                if state.recorder.adaptive && (!view.connected || !matches!(action, Action::None)) {
+                    state.recorder.cancel_auto();
+                }
+                if let Some(mode) = state.recorder.show(ui, view) {
+                    *action = Action::Send(Command::Mode(mode));
+                }
             });
     }
     for (group, buttons) in [

@@ -91,6 +91,16 @@ const pagePath = path.resolve(
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       }
       assert.equal(await page.evaluate(() => sent.length), 1);
+      const auto = page.locator('#micTest button').filter({hasText:'60 s'});
+      await auto.click();
+      assert.equal(await page.evaluate(() => sent.at(-1).action), 'mic-auto');
+      await page.evaluate(() => window.kubaMic({state:'ambient', seconds:4, rms:-28}));
+      assert(await auto.isDisabled());
+      assert((await page.locator('#micTest').innerText()).includes('4/60 s'));
+      await page.locator('#micTest button').filter({hasText:/Cancelar|Cancel/}).click();
+      assert.equal(await page.evaluate(() => sent.at(-1).action), 'mic-clear');
+      await page.evaluate(() => window.kubaMic({state:'noRoute'}));
+      assert(await auto.isEnabled());
       assert.deepEqual(errors, []);
       console.log(locale, 'OK');
       await page.close();

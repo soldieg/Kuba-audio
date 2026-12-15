@@ -41,7 +41,38 @@ internal class MicTest(private val activity: Activity, private val event: (JSONO
     private var player: AudioTrack? = null
     private val rate = 44100
 
+    var adaptive = false
+        private set
+    fun monitor(address: String, change: (AncIdentity.Mode) -> Unit) {
+        clear()
+        adaptive = true
+        val id = version
+        val gate = Ambient()
+        event(JSONObject().put("state","ambient"))
+        worker.execute {
+            val result = try {
+                monitorMali(activity, address, { version == id }) { sec, db ->
+                    val time = android.os.SystemClock.elapsedRealtime()
+                    main.post {
+                        if (version == id && android.os.SystemClock.elapsedRealtime()-time < 1000) {
+                            event(JSONObject().put("state","ambient").put("seconds",sec).put("rms",db))
+                            gate.tick(db)?.let(change)
+                        }
+                    }
+                }
+                "ended"
+            } catch (_: RuntimeException) { "noRoute" }
+            main.post {
+                if (version == id) {
+                    adaptive = false
+                    event(JSONObject().put("state", result))
+                }
+            }
+        }
+    }
+
     fun clear() {
+        adaptive = false
         version++
         player?.release()
         player = null

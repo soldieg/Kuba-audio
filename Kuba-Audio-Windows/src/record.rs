@@ -1,3 +1,4 @@
+use crate::{kuba_profile::Mode, View};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample};
 use eframe::egui::{self, pos2, vec2, Color32};
@@ -35,9 +36,54 @@ struct Audio {
     data: Vec<f32>,
     rate: u32,
     failed: bool,
+    ambient: Option<Ambient>,
+}
+#[derive(Default)]
+struct Ambient {
+    count: u32,
+    power: f64,
+    seconds: u32,
+    high: u32,
+    low: u32,
+    level: f32,
+}
+impl Ambient {
+    fn tick(&mut self, level: f32) {
+        self.level = level;
+        self.seconds += 1;
+        self.high = if (-35.0..=-3.).contains(&level) {
+            self.high + 1
+        } else {
+            0
+        };
+        self.low = if (-85.0..=-50.).contains(&level) {
+            self.low + 1
+        } else {
+            0
+        };
+    }
+    fn decide(&mut self, mode: Option<Mode>) -> Option<Mode> {
+        let next = match mode {
+            Some(Mode::Normal) if self.high >= 4 => Mode::Anc,
+            Some(Mode::Anc) if self.low >= 10 => Mode::Normal,
+            _ => return None,
+        };
+        self.high = 0;
+        self.low = 0;
+        Some(next)
+    }
+}
+fn mali(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .windows(3)
+        .any(|v| v == ["kuba", "mali", "2"])
 }
 #[derive(Default)]
 pub struct Recorder {
+    pub adaptive: bool,
     devices: Vec<String>,
     choice: Option<usize>,
     stream: Option<cpal::Stream>,
@@ -63,6 +109,23 @@ where
         config,
         move |data: &[T], _| {
             if let Ok(mut a) = shared.lock() {
+                let rate = a.rate;
+                if let Some(m) = a.ambient.as_mut() {
+                    if m.seconds >= 60 {
+                        return;
+                    }
+                    for frame in data.chunks_exact(channels) {
+                        let x = f32::from_sample(frame[0]) as f64;
+                        m.power += x * x;
+                        m.count += 1;
+                        if m.count == rate {
+                            m.tick(db((m.power / rate as f64).sqrt() as f32));
+                            m.power = 0.;
+                            m.count = 0;
+                        }
+                    }
+                    return;
+                }
                 let remain = (a.rate as usize * 5).saturating_sub(a.data.len());
                 a.data.extend(
                     data.chunks_exact(channels)
@@ -102,9 +165,15 @@ extern "system" {
     fn PlaySoundW(data: *const u8, module: usize, flags: u32) -> i32;
 }
 impl Recorder {
-    fn start(&mut self) -> Result<(), String> {
+    fn start(&mut self, auto: bool) -> Result<(), String> {
         let host = cpal::default_host();
-        let device = if let Some(i) = self.choice {
+        let device = if auto {
+            let mut devices = host
+                .input_devices()
+                .map_err(|e| e.to_string())?
+                .filter(|d| d.name().is_ok_and(|s| mali(&s)));
+            devices.next().filter(|_| devices.next().is_none())
+        } else if let Some(i) = self.choice {
             host.input_devices()
                 .map_err(|e| e.to_string())?
                 .nth(i)
@@ -126,6 +195,7 @@ impl Recorder {
             rate,
             data: Vec::with_capacity(rate as usize * 5),
             failed: false,
+            ambient: auto.then(Ambient::default),
         }));
         let c = cfg.config();
         let s = match cfg.sample_format() {
@@ -145,6 +215,7 @@ impl Recorder {
         s.play().map_err(|e| e.to_string())?;
         self.started = Some(std::time::Instant::now());
         self.stream = Some(s);
+        self.adaptive = auto;
         Ok(())
     }
     fn stop(&mut self) {
@@ -159,7 +230,49 @@ impl Recorder {
             }
         }
     }
-    pub fn show(&mut self, ui: &mut egui::Ui) {
+    pub fn cancel_auto(&mut self) {
+        if self.adaptive {
+            self.stop();
+            self.adaptive = false;
+            self.shared = Default::default();
+        }
+    }
+    pub fn show(&mut self, ui: &mut egui::Ui, view: &View) -> Option<Mode> {
+        if self.adaptive {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+            let stop = ui
+                .button(t("Parar ANC adaptativo", "Stop adaptive ANC"))
+                .clicked();
+            let mut next = None;
+            let expired = self.started.is_none_or(|s| s.elapsed().as_secs() >= 60);
+            if !stop
+                && !expired
+                && view.connected
+                && matches!(view.mode, Some(Mode::Normal | Mode::Anc))
+            {
+                if let Ok(mut a) = self.shared.lock() {
+                    if !a.failed {
+                        if let Some(m) = a.ambient.as_mut() {
+                            ui.label(format!("{} · {} / 60 s", self.source, m.seconds));
+                            if m.seconds > 0 {
+                                ui.label(format!("{:.1} dBFS", m.level));
+                            }
+                            if !view.busy
+                                && self
+                                    .started
+                                    .is_some_and(|s| s.elapsed().as_secs() <= m.seconds as u64 + 1)
+                            {
+                                next = m.decide(view.mode);
+                            }
+                            return next;
+                        }
+                    }
+                }
+            }
+            self.cancel_auto();
+            return None;
+        }
         ui.small(t("Teste de 5 s em memória • espectro e nível digital. Selecione a mesma entrada para comparar A e B.","5 s in memory • spectrum and digital level. Compare A and B with the same input."));
         if self.playback.as_ref().is_some_and(|p| p.is_finished())
             && !self
@@ -173,7 +286,7 @@ impl Recorder {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(120));
             ui.label(t("Reproduzindo amostra…", "Playing sample…"));
-            return;
+            return None;
         }
         if self.started.is_some_and(|s| s.elapsed().as_secs() >= 7) {
             self.stop();
@@ -184,6 +297,24 @@ impl Recorder {
             .into();
         }
         let running = self.stream.is_some();
+        if !running {
+            ui.small(t("Experimental · Selecione Normal ou ANC. O microfone do Mali 2 pode reduzir a qualidade da música. Alterna os modos por 60 s e mantém o último.","Experimental · Select Normal or ANC. Mali 2 microphone may reduce music quality. Switches modes for 60 s and keeps the last one."));
+            if ui
+                .add_enabled(
+                    view.connected
+                        && !view.busy
+                        && matches!(view.mode, Some(Mode::Normal | Mode::Anc)),
+                    egui::Button::new(t("ANC adaptativo · 60 s", "Adaptive ANC · 60 s")),
+                )
+                .clicked()
+            {
+                self.error.clear();
+                if let Err(e) = self.start(true) {
+                    self.error = e;
+                }
+                return None;
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             if !running {
                 if ui.button(t("Listar entradas", "Scan inputs")).clicked() {
@@ -210,7 +341,7 @@ impl Recorder {
                 if ui.button(t("Gravar 5 s", "Record 5 s")).clicked() {
                     self.error.clear();
                     self.clip.clear();
-                    if let Err(e) = self.start() {
+                    if let Err(e) = self.start(false) {
                         self.error = e;
                     }
                 }
@@ -307,11 +438,32 @@ impl Recorder {
         if !self.error.is_empty() {
             ui.colored_label(Color32::LIGHT_RED, &self.error);
         }
+        None
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adaptive() {
+        assert!(mali("Headset (Kuba Mali 2)"));
+        assert!(!mali("Kuba Mali 20"));
+        let mut m = Ambient::default();
+        for _ in 0..3 {
+            m.tick(-25.);
+        }
+        assert!(m.decide(Some(Mode::Normal)).is_none());
+        m.tick(-25.);
+        assert_eq!(m.decide(Some(Mode::Normal)), Some(Mode::Anc));
+        for _ in 0..12 {
+            m.tick(-100.);
+        }
+        assert!(m.decide(Some(Mode::Anc)).is_none());
+        for _ in 0..10 {
+            m.tick(-60.);
+        }
+        assert_eq!(m.decide(Some(Mode::Anc)), Some(Mode::Normal));
+    }
     #[test]
     fn tone() {
         let data = (0..4096)
@@ -324,7 +476,8 @@ mod tests {
             wav(&Audio {
                 data,
                 rate: 48000,
-                failed: false
+                failed: false,
+                ambient: None
             })
             .len(),
             8236
