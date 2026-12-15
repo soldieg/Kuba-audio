@@ -86,4 +86,5 @@
     <string name="volume_down">Diminuir volume</string>
     <string name="volume_fixed">Volume fixo</string>
     <string name="toggle">Reproduzir ou pausar</string>
+    <string name="filters_loaded">Curvas lidas do fone.</string>
 </resources>

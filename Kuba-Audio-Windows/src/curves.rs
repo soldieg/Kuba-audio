@@ -62,7 +62,7 @@ impl Editor {
         }
         let mut rows = vec![];
         let mut db = vec![];
-        for bytes in raw[16..].chunks_exact(40) {
+        for bytes in raw[16..].as_chunks::<40>().0 {
             let row: [f64; 5] = std::array::from_fn(|j| {
                 f64::from_le_bytes(bytes[j * 8..j * 8 + 8].try_into().unwrap())
             });
@@ -399,9 +399,9 @@ impl Editor {
             ui.horizontal_wrapped(|ui|{
                 ui.label(text("Seções do filtro","Filter sections"));
                 for (k,row) in self.range().enumerate(){
-                    let mut on=!self.draft.muted[row];
+                    let mut on = !self.draft.muted[row];
                     if ui.checkbox(&mut on,(k+1).to_string()).on_hover_text(format!("b0, b1, b2, a1, a2\n{:.8?}",self.rows[row])).changed(){
-                        self.undo=Some(self.draft.clone());self.draft.muted[row]=!on;
+                        self.undo=Some(self.draft.clone());self.draft.muted[row] = !on;
                     }
                 }
             });

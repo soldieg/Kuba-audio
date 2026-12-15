@@ -133,7 +133,7 @@ pub fn configure_fonts(ctx: &egui::Context) {
             {
                 fonts
                     .font_data
-                    .insert(name.into(), FontData::from_owned(data).into());
+                    .insert(name.into(), FontData::from_owned(data));
                 family.insert(0, name.into());
             }
         }
@@ -356,6 +356,8 @@ fn pill(ui: &Ui, p: &Painter, art: &Art, layout: &Layout, r: Rect, mali: bool) -
 
 #[derive(Default)]
 pub struct Controls {
+    pub studio: crate::studio::Studio,
+    recorder: crate::record::Recorder,
     audio: Option<crate::levels::Panel>,
     draft: [Option<String>; 2],
     editing: Option<usize>,
@@ -554,6 +556,21 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
         });
     });
     ui.separator();
+    ui.add_enabled_ui(available, |ui| {
+        state.studio.profiles(ui, view, &mut state.draft)
+    });
+    if pill_button(
+        ui,
+        mali2_inspector::language::text(
+            "Equalizador musical  ·  10 bandas",
+            "Music EQ  ·  10 bands",
+        ),
+        true,
+    )
+    .clicked()
+    {
+        state.studio.open = true;
+    }
     if let Some(panel) = state.audio.as_mut() {
         ui.label(
             egui::RichText::new(mali2_inspector::language::text("MICROFONE", "MICROPHONE"))
@@ -568,6 +585,8 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(10., 8.);
                 panel.microphone(ui);
+                ui.separator();
+                state.recorder.show(ui);
             });
     }
     for (group, buttons) in [

@@ -86,4 +86,5 @@
     <string name="volume_down">Volume down</string>
     <string name="volume_fixed">Fixed volume</string>
     <string name="toggle">Play or pause</string>
+    <string name="filters_loaded">Curves read from the earbuds.</string>
 </resources>

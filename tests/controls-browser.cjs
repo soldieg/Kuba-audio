@@ -19,7 +19,8 @@ const assert=require('node:assert/strict');
  if(!path.resolve(file).startsWith(path.resolve('docs')+path.sep) || !fs.existsSync(file))return route.fulfill({status:404});
  await route.fulfill({path:file,contentType:file.endsWith('.mjs')?'text/javascript':undefined});
  });
- for(const url of ['controles/','android/cuba_v4/']){
+ const targets = process.env.KUBA_TEST_SITE === '1' ? ['controles/', 'android/cuba_v4/'] : ['android/cuba_v4/'];
+ for(const url of targets){
  await page.goto(url.startsWith('android')?require('url').pathToFileURL(path.resolve('Kuba-Control-Android/app/build/intermediates/assets/debug/mergeDebugAssets/cuba_v4/index.html')).href:'http://localhost/'+url);
  if(url.startsWith('android')){
  assert.equal(await page.evaluate(()=>{const tag=document.createElement('script');tag.textContent='window.untrusted=true';document.head.appendChild(tag);return !!window.untrusted}),false);

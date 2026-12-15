@@ -8,6 +8,8 @@ mod curves;
 mod layout;
 mod levels;
 mod locale;
+mod record;
+mod studio;
 mod ui;
 mod visual_check;
 
@@ -110,6 +112,7 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll();
+        self.controls.studio.window(ctx);
         if let Some(e) = &mut self.curves {
             if !self.offline {
                 let mut closed = false;
@@ -180,6 +183,21 @@ impl eframe::App for App {
                         egui::ViewportId::from_hash_of("kuba-anc-curves"),
                         egui::ViewportCommand::Focus,
                     );
+                    return;
+                }
+                if matches!(
+                    command,
+                    bluetooth::Command::Apply(_)
+                        | bluetooth::Command::RestoreGains
+                        | bluetooth::Command::RestoreAll
+                ) && self.view.gains.iter().all(Option::is_some)
+                    && !self.controls.studio.backup(&self.view)
+                {
+                    self.view.message = text(
+                        "Não foi possível guardar os ganhos. Confira a leitura e a pasta local.",
+                        "Could not back up gains. Check readings and local storage.",
+                    )
+                    .into();
                     return;
                 }
                 if let Some(sender) = &self.commands {

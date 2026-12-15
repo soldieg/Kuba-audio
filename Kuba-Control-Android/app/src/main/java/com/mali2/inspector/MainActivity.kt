@@ -72,6 +72,8 @@ class MainActivity : Activity() {
     private val cacheEnabled get() = prefs.getBoolean("remember", false)
     private lateinit var mediaCard: MediaCard
     private lateinit var web: WebView
+    private val mic by lazy { MicTest(this) { evaluate("kubaMic", it.toString()) } }
+    private val micRequest = 812
     private var pendingReport: String? = null
     private var foreground = false
     private var disposed = false
@@ -208,6 +210,13 @@ class MainActivity : Activity() {
 
     private inner class Bridge {
         @JavascriptInterface
+        fun studio(): String = prefs.getString("studio-v1", null).orEmpty()
+
+        @JavascriptInterface
+        fun saveStudio(data: String): Boolean =
+            data.length <= 16384 && prefs.edit().putString("studio-v1",data).commit()
+
+        @JavascriptInterface
         fun language(): String = resources.configuration.locales[0].toLanguageTag()
 
         @JavascriptInterface
@@ -247,6 +256,13 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == micRequest) {
+            if (foreground && !disposed) {
+                if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) mic.start()
+                else evaluate("kubaMic", JSONObject().put("state","denied").toString())
+            }
+            return
+        }
         if (code != REQUEST_CONNECT) return
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             updateConnection()
@@ -291,6 +307,7 @@ class MainActivity : Activity() {
         closeSocket(socketInUse)
         socketInUse = null
         target = next
+        evaluate("kubaFilters", "null")
         confirmedMode = null
         gainBits = null
         syncAttempts = 0
@@ -317,7 +334,7 @@ class MainActivity : Activity() {
         val bits = gainBits ?: return null
         val left = AncIdentity.db(Float.fromBits(bits[offset]))
         val right = AncIdentity.db(Float.fromBits(bits[offset + 1]))
-        return left.takeIf { it.isFinite() && abs(it - right) < 0.01 }
+        return left.takeIf { it.isFinite() && abs(it - right) < 0.01 }?.let { kotlin.math.round(it * 100) / 100 }
     }
 
     private fun publish(message: String? = null, clearDraft: Boolean = false) {
@@ -493,6 +510,19 @@ class MainActivity : Activity() {
 
     private fun handle(request: JSONObject) {
         when (request.getString("action")) {
+            "read-filters" -> runAnc("ANC_FILTROS") {
+                val response = JSONArray(session.readFilters()).toString()
+                main.post {
+                    if (!disposed && socketInUse === socket) evaluate("kubaFilters", response)
+                }
+                getString(R.string.filters_loaded)
+            }
+            "mic-record" -> {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) mic.start()
+                else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),micRequest)
+            }
+            "mic-play" -> mic.listen()
+            "mic-clear" -> mic.clear()
             "connect" -> connectPressed()
             "mode" -> {
                 val value = request.getString("value")
@@ -548,6 +578,9 @@ class MainActivity : Activity() {
                 if (device != target) return@setPositiveButton
                 runAnc("ANC_RESTAURAR") {
                     session.restoreGains()
+                    main.post {
+                        if (!disposed && socketInUse === socket) evaluate("resetFilterDraft","")
+                    }
                     gains(session.readProfileGains(), clearDraft = true)
                     if (all) {
                         try {
@@ -703,6 +736,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         foreground = false
+        mic.clear()
         main.removeCallbacks(refreshBattery)
         main.removeCallbacks(retrySync)
         mediaCard.stop()
@@ -711,6 +745,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         disposed = true
+        mic.close()
         mediaCard.stop()
         main.removeCallbacksAndMessages(null)
         unregisterReceiver(bluetoothReceiver)

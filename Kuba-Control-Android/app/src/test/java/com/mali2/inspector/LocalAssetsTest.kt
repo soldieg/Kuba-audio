@@ -6,7 +6,7 @@ import org.junit.Test
 
 class LocalAssetsTest {
     @Test fun allowsBundledControls() {
-        for (path in listOf("cuba_v4/index.html", "pt.js", "en.js", "audio-ui.js", "cuba_v4/controls.js", "cuba_v4/assets/mali2-closed.png")) {
+        for (path in listOf("cuba_v4/index.html", "pt.js", "en.js", "audio-ui.js", "cuba_v4/controls.js", "cuba_v4/studio.js", "cuba_v4/assets/mali2-closed.png")) {
             assertTrue(path, LocalAssets.permits("file:///android_asset/$path"))
         }
     }

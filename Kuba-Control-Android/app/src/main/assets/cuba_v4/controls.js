@@ -37,6 +37,7 @@ function updateConnectionArt(){
  KubaUI.showProduct(hero, 'assets/', phase, t);
 }
 function refresh(){
+ window.showGainBank?.();
  remember.disabled=busy;
  el('restore-all').disabled=busy||!state.controlsReady;
  el('connect').textContent=state.connected?(state.controlsReady?t.connected:busy?t.reading:t.sync):t.connect;
@@ -65,7 +66,7 @@ function stage(row,value){
 }
 function dispatch(action,value){window.KubaNative.send(JSON.stringify({action,value}));}
 window.kubaUpdate=update=>{
- if(update.connected===false){staged={};window.kubaDeviceDetails('');}
+ if(update.connected===false){staged={};window.kubaDeviceDetails('');window.kubaFilters?.(null);}
  if(update.clearDraft)staged={};
  if(update.message!==undefined)message(update.message);
  if(update.busy!==undefined)busy=update.busy;
@@ -73,9 +74,9 @@ window.kubaUpdate=update=>{
  refresh();
 };
 el('connect').onclick=()=>dispatch('connect');
-el('apply').onclick=()=>dispatch('apply',{...staged});
-el('reset').onclick=()=>{dispatch('reset');};
-el('restore-all').onclick=()=>{dispatch('restore');};
+el('apply').onclick=()=>{if(window.keepGains())dispatch('apply',{...staged});};
+el('reset').onclick=()=>{if(window.keepGains())dispatch('reset');};
+el('restore-all').onclick=()=>{if(window.keepGains())dispatch('restore');};
 for(const button of document.querySelectorAll('[data-command]'))button.onclick=()=>dispatch(button.dataset.command);
 for(const button of modes)button.onclick=()=>dispatch('mode',button.dataset.mode);
 for(const row of rows){

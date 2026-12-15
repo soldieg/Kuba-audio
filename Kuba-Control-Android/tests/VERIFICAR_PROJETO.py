@@ -14,6 +14,7 @@ assert permissions == {
     "android.permission.BLUETOOTH",
     "android.permission.BLUETOOTH_CONNECT",
     "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.RECORD_AUDIO",
     "android.permission.POST_NOTIFICATIONS",
 }
 

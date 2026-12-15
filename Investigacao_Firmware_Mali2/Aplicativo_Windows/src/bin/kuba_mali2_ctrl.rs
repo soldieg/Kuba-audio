@@ -404,7 +404,7 @@ fn media_cmd(cmd: &str) -> String {
 
 // ---------------------------------------------------------------- equalizacao no PC
 
-fn write_eq(root: &PathBuf) -> Result<PathBuf, String> {
+fn write_eq(root: &std::path::Path) -> Result<PathBuf, String> {
     let dir = root.join("eq");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("kuba_mali2_eq.txt");
@@ -555,8 +555,8 @@ fn main() {
                             println!("  Ganhos: {} bytes -> {}", g.len(), p.display());
                         }
                         let f: Vec<f32> = g[16..48.min(g.len())]
-                            .chunks_exact(4)
-                            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                            .as_chunks::<4>().0.iter().copied()
+                            .map(f32::from_le_bytes)
                             .collect();
                         if f.len() == 8 {
                             let n = ["L_ff", "L_fb", "L_trans", "L_cmp", "R_ff", "R_fb", "R_trans", "R_cmp"];
@@ -644,7 +644,7 @@ fn main() {
     }
 }
 
-pub(crate) fn run_action(action: &str, root: &PathBuf, extra: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run_action(action: &str, root: &std::path::Path, extra: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
     let structured = extra == Some("--resultado-perfil");
     if action == "ganho" || action.starts_with("ganho:") || matches!(action, "ganho-up" | "ganho-down") {
         return run_gain_action(match action {

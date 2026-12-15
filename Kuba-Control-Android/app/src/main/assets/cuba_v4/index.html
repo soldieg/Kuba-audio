@@ -35,6 +35,16 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 .mode-options .act{min-width:0;min-height:46px;padding:6px 2px;font-size:clamp(11px,3.7vw,14px);overflow-wrap:anywhere}
 .gain-limits{display:inline-flex;gap:6px}
 .gain-limits .act{min-height:42px;padding-inline:8px}
+details.audioTools{padding:12px 0;min-width:0}
+.audioTools summary{color:var(--accent);font-weight:600;cursor:pointer;padding:6px 0}
+.audioTools canvas{width:100%;height:116px;background:var(--surface);border-radius:14px;margin:8px 0}
+#musicChart,#ancChart{height:215px;touch-action:none}
+.mixRow{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0;min-width:0}
+.mixRow button,.mixRow input,.mixRow select{max-width:100%;min-height:36px;min-width:0;overflow-wrap:anywhere}
+.mixRow input,.mixRow select{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:7px;color:var(--ink);accent-color:var(--accent)}
+.mixRow input{flex:1 1 115px}
+.mixNote{font-size:13px;color:var(--muted);margin:6px 0;overflow-wrap:anywhere}
+.mixRow .gold{color:var(--accent);border-color:var(--accent)}
 </style>
 <style>
 .preview-shell{padding:0 0 42px}body.phone{max-width:420px;margin:auto}.preview-tools{display:flex;justify-content:flex-end;gap:10px;padding-top:12px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
@@ -126,6 +136,10 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 <div data-gains></div>
 <div class="compact-row" style="margin-top:9px"><button id="apply" class="act primary" type="button" data-text="apply"></button><button id="reset" class="act" type="button" data-text="restore"></button></div>
 </section>
+<details class="audioTools" id="ancBank"></details>
+<details class="audioTools" id="gainBank"></details>
+<details class="audioTools" id="equalizer"></details>
+<section class="audioTools" id="micTest"></section>
 <section aria-labelledby="midia">
 <h3 class="mono-label" id="midia" data-text="media"></h3>
 <div class="media-card">
@@ -154,4 +168,5 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
   <script src="../en.js"></script>
   <script src="../audio-ui.js"></script>
   <script src="controls.js"></script>
+  <script src="studio.js"></script>
 </body></html>

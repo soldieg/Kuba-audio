@@ -27,10 +27,10 @@ pub(super) fn parse(data: &[u8]) -> Option<Vec<Filter>> {
         region.fill(true);
         let mut radius = 0.0_f64;
         let mut dc_db = Some(0.0);
-        for bytes in payload[offset..offset + size].chunks_exact(40) {
+        for bytes in payload[offset..offset + size].as_chunks::<40>().0 {
             let mut values = [0.0; 5];
-            for (v, b) in values.iter_mut().zip(bytes.chunks_exact(8)) {
-                *v = f64::from_le_bytes(b.try_into().ok()?);
+            for (v, b) in values.iter_mut().zip(bytes.as_chunks::<8>().0) {
+                *v = f64::from_le_bytes(*b);
                 if !v.is_finite() {
                     return None;
                 }

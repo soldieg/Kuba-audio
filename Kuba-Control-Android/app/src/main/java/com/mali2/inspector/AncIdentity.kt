@@ -214,6 +214,22 @@ internal class AncIdentity private constructor(val protocol: String, val chipCod
             if (readGain(gain).toBits() != value.toBits()) throw Failure(Fault.GAIN_MISMATCH, gain)
         }
 
+        fun readFilters(): List<List<Double>> {
+            requireControlProfile()
+            query(0x3F, "123456".toByteArray(Charsets.US_ASCII))
+            val header = query(0x34, little(4).putInt(0).array())
+            if (header.size != 5 || ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).getInt(1) != 496)
+                throw Failure(Fault.FILTER_SIZE)
+            val raw = ByteArray(496)
+            for (offset in raw.indices step 200) {
+                val n = minOf(200, raw.size-offset)
+                val part = query(0x35, little(8).putInt(offset).putInt(n).array())
+                if (part.size != n+1) throw Failure(Fault.FILTER_SIZE)
+                part.copyInto(raw, offset, 1)
+            }
+            return FilterResponse.decode(raw)
+        }
+
         fun readFilterSize(): Long {
             requireControlProfile()
             val data = query(0x30)

@@ -39,6 +39,31 @@ class AncIdentityTest {
         return AncIdentity.connect(incoming.toByteArray().inputStream(), sent)
     }
 
+    @Test fun filtersAreReadInThreeChunksAndSeparated() {
+        val raw = ByteBuffer.allocate(496).order(ByteOrder.LITTLE_ENDIAN)
+        raw.put(byteArrayOf(1,0,2,0,0,0,0,0,24,1,3,0,24,1,-56,0))
+        repeat(12) { k ->
+            raw.putDouble(if (k == 7) 0.5 else 1.0)
+            repeat(4) { raw.putDouble(0.0) }
+        }
+        val parts = raw.array().toList().chunked(200).map { byteArrayOf(0x35)+it.toByteArray() }
+        val curves = session(byteArrayOf(0x3f),byteArrayOf(0x34,-16,1,0,0),*parts.toTypedArray()).readFilters()
+        assertEquals(501,curves.first().size)
+        assertEquals(0.0,curves[0][100],1e-9)
+        assertEquals(-6.0206,curves[1][100],1e-4)
+        raw.putDouble(16,Double.NaN)
+        assertThrows(Failure::class.java) { FilterResponse.decode(raw.array()) }
+        assertThrows(Failure::class.java) { FilterResponse.decode(byteArrayOf()) }
+    }
+
+    @Test fun meterRecognizesSilenceAndTone() {
+        val audio = ShortArray(4096) { (16384*kotlin.math.sin(2*kotlin.math.PI*it/44.1)).toInt().toShort() }
+        val bins = AudioReadings.spectrum(audio,audio.size,44100)
+        assertEquals(-6.02,bins[4],0.05)
+        assertTrue(bins[3] < -40)
+        assertTrue(AudioReadings.spectrum(ShortArray(512),512,16000).all { it == -100.0 })
+    }
+
     @Test fun capturedHandshake() {
         val identity = session().identity
         assertEquals("V2.1.1", identity.protocol)
