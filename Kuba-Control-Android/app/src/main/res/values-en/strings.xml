@@ -1,0 +1,89 @@
+<resources>
+    <string name="gains_read">Current gains retrieved.</string>
+    <string name="gains_incomplete">Incomplete gains</string>
+    <string name="invalid_gains">Invalid saved gains</string>
+    <string name="invalid_mode">Invalid saved mode</string>
+    <string name="restored">Saved settings restored and verified.</string>
+    <string name="invalid_data">Invalid data.</string>
+    <string name="applied">Gains applied and verified.</string>
+    <string name="volume_failed">Android could not adjust the volume.</string>
+    <string name="previous_track">Previous</string>
+    <string name="next_track">Next</string>
+    <string name="permission_needed">Bluetooth permission is required to list and connect to devices.</string>
+    <string name="restore_all">Restore all</string>
+    <string name="restore_gains">Restore original gains</string>
+    <string name="confirm_all">Restore the original gains and Normal mode?</string>
+    <string name="confirm_gains">Restore the original gains on both earbuds?</string>
+    <string name="cancel">Cancel</string>
+    <string name="restore">Restore</string>
+    <string name="restored_mode">Original gains verified. Normal mode confirmed.</string>
+    <string name="restored_gains">Original gains verified.</string>
+    <string name="diagnosis">Run diagnostics?</string>
+    <string name="diagnosis_message">The app will check the earbuds and then ask where to save the report.</string>
+    <string name="no">No</string>
+    <string name="yes">Yes</string>
+    <string name="unavailable">unavailable</string>
+    <string name="busy">Close other Bluetooth sessions before reading.</string>
+    <string name="select_device">Choose a paired Mali 2.</string>
+    <string name="unknown_device">Bluetooth identity unconfirmed.</string>
+    <string name="timeout_write">Operation interrupted. Read the current settings again if a write was in progress.</string>
+    <string name="query">ANC operation over RFCOMM.</string>
+    <string name="timeout">The earbuds took too long to respond.</string>
+    <string name="destination_error">Could not open the destination.</string>
+    <string name="exported">Diagnostics exported.</string>
+    <string name="channel">Kuba Mali 2 connection</string>
+    <string name="connection_title">Kuba Mali 2 connected</string>
+    <string name="mode_normal">Normal</string>
+    <string name="mode_anc">Noise cancellation</string>
+    <string name="mode_trans">Transparency</string>
+    <string name="mode_ok">The earbuds confirmed the mode (%1$s).</string>
+    <string name="failed_mode">Original gains verified. Normal mode unconfirmed: %1$s</string>
+    <string name="failed_read">ANC read unavailable: %1$s</string>
+    <string name="failed_prepare">Could not prepare the report: %1$s</string>
+    <string name="failed_export">Could not export diagnostics: %1$s</string>
+    <string name="summary">%1$s · Bluetooth connected\nConfirmed mode: %2$s</string>
+    <string name="checking">Checking earbuds…</string>
+    <string name="identity">ANC protocol: %1$s\nChip family: %2$s</string>
+    <string name="unknown_chip">Unknown family</string>
+    <string name="linear">linear value</string>
+    <string-array name="gain_names">
+        <item>Left FF</item>
+        <item>Left FB</item>
+        <item>Left transparency</item>
+        <item>Left compensation</item>
+        <item>Right FF</item>
+        <item>Right FB</item>
+        <item>Right transparency</item>
+        <item>Right compensation</item>
+    </string-array>
+    <string name="anc_version_format">Unexpected ANC protocol version response</string>
+    <string name="anc_family_format">Unexpected chip family response</string>
+    <string name="anc_unsupported_chip">ANC controls are unverified for this chip family</string>
+    <string name="anc_mode_rejected">The earbuds did not confirm the mode</string>
+    <string name="anc_gain_format">Invalid gain format</string>
+    <string name="anc_gain_value">Invalid gain value</string>
+    <string name="anc_gain_range">Gain outside the allowed range</string>
+    <string name="anc_gain_pair">Gains differ or are unavailable. Enter a value in dB.</string>
+    <string name="anc_incomplete_profile">Incomplete gain profile</string>
+    <string name="anc_profile_range">The profile contains an out-of-range gain</string>
+    <string name="anc_interrupted">Verification interrupted</string>
+    <string name="anc_filter_size">Invalid coefficient size format</string>
+    <string name="anc_header">Invalid reply header or sequence</string>
+    <string name="anc_length">Invalid reply length</string>
+    <string name="anc_checksum">Invalid reply checksum</string>
+    <string name="anc_unexpected">Unexpected reply type</string>
+    <string name="anc_unsupported_version">ANC protocol %1$s has not been verified</string>
+    <string name="anc_gain_mismatch">The earbuds returned a different value for %1$s</string>
+    <string name="anc_rejected">The earbuds rejected the command%1$s</string>
+    <string name="anc_recovered">%1$s. Previous values restored and verified.</string>
+    <string name="anc_partial">%1$s. Partial recovery. Read the gains again.</string>
+    <string name="media_before">%1$s · Before · %2$s</string>
+    <string name="media_after">%1$s · After · %2$s</string>
+    <string name="media_status">Volume %1$d/%2$d · %3$s</string>
+    <string name="playing">Playing</string>
+    <string name="idle">Idle</string>
+    <string name="volume_up">Volume up</string>
+    <string name="volume_down">Volume down</string>
+    <string name="volume_fixed">Fixed volume</string>
+    <string name="toggle">Play or pause</string>
+</resources>

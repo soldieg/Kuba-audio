@@ -10,6 +10,7 @@
 
 #![cfg(windows)]
 
+use mali2_inspector::{language::text, localized};
 use std::{
     fs,
     io::{self, BufRead, Write},
@@ -19,6 +20,8 @@ use std::{
 
 #[path = "../anc_compare.rs"]
 mod anc_compare;
+#[path = "../anc_dsp.rs"]
+mod anc_dsp;
 
 use mali2_inspector::kuba_profile::{
     Gains, Mode, Profile, ProfileUpdate, ANC_IDS, TRANSPARENCY_IDS, MIN_DB, MAX_ANC_DB,
@@ -120,6 +123,10 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
 }
 
+pub fn read_curve_bank() -> Result<Vec<u8>, String> {
+    Anc::open()?.read_file(0)
+}
+
 struct Anc {
     port: Box<dyn serialport::SerialPort>,
     seq: u8,
@@ -133,12 +140,12 @@ impl Anc {
         let port = serialport::new(&name, 115200)
             .timeout(Duration::from_millis(120))
             .open()
-            .map_err(|e| format!("Falha ao abrir {name}: {e}"))?;
+            .map_err(|e| localized!("Falha ao abrir {name}: {e}", "Could not open {name}: {e}"))?;
         let mut a = Anc { port, seq: 1, name: name.clone(), protocol: String::new() };
         // Sonda de presenca.
         let reply = a.try_send(0x04, &[], Duration::from_secs(2))?;
         if reply.first() != Some(&0x04) {
-            return Err(format!("{name}: consulta de identidade recusada ({}).", hex(&reply)));
+            return Err(localized!("{name}: consulta de identidade recusada ({}).", "{name}: identity request rejected ({}).", hex(&reply)));
         }
         a.protocol = String::from_utf8_lossy(&reply[1..]).trim_end_matches(char::from(0)).to_owned();
         Ok(a)
@@ -148,7 +155,7 @@ impl Anc {
         let seq = self.seq;
         self.seq = self.seq.wrapping_add(1).max(1);
         self.port.write_all(&build(seq, op, params))
-            .map_err(|error| format!("Falha de escrita em {}: {error}", self.name))?;
+            .map_err(|error| localized!("Falha de escrita em {}: {error}", "Write failed on {}: {error}", self.name))?;
         // A resposta já confirma a entrega. FlushFileBuffers pode esperar sem prazo no Windows.
         let mut buffer = Vec::new();
         let mut chunk = [0; 1024];
@@ -157,13 +164,13 @@ impl Anc {
             match self.port.read(&mut chunk) {
                 Ok(count) => buffer.extend_from_slice(&chunk[..count]),
                 Err(error) if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::Interrupted) => {}
-                Err(error) => return Err(format!("Falha de leitura em {}: {error}", self.name)),
+                Err(error) => return Err(localized!("Falha de leitura em {}: {error}", "Read failed on {}: {error}", self.name)),
             }
             if let Some(reply) = take_reply(&mut buffer, seq, op) {
                 return Ok(reply);
             }
         }
-        Err(format!("{}: sem resposta em {} ms (comando 0x{op:02X}).", self.name, wait.as_millis()))
+        Err(localized!("{}: sem resposta em {} ms (comando 0x{op:02X}).", "{}: no reply within {} ms (command 0x{op:02X}).", self.name, wait.as_millis()))
     }
 
     fn send(&mut self, op: u8, params: &[u8], wait: Duration) -> Option<Vec<u8>> {
@@ -171,7 +178,7 @@ impl Anc {
     }
 
     fn info(&mut self) -> Vec<(String, String)> {
-        let mut out = vec![("Versao do protocolo".into(), self.protocol.clone())];
+        let mut out = vec![(text("Protocolo ANC", "ANC protocol").into(), self.protocol.clone())];
         let q = |a: &mut Anc, op: u8| -> String {
             match a.send(op, &[], Duration::from_millis(2000)) {
                 Some(d) if d.first() == Some(&op) => {
@@ -179,43 +186,43 @@ impl Anc {
                     let txt = match op {
                         0x39 => match d.get(1) {
                             Some(0x07) => "JL710N (0x07)".to_string(),
-                            Some(v) => format!("codigo 0x{v:02X}"),
+                            Some(v) => localized!("codigo 0x{v:02X}", "code 0x{v:02X}"),
                             None => body,
                         },
                         0x2E => match d.get(1) {
                             Some(1) => "FF (feed-forward)".to_string(),
                             Some(2) => "FB (feedback)".to_string(),
-                            Some(3) => "hibrida".to_string(),
+                            Some(3) => text("hibrida", "hybrid").to_string(),
                             _ => body,
                         },
                         0x3E => match d.get(1) {
-                            Some(1) => "canal esquerdo".to_string(),
-                            Some(2) => "canal direito".to_string(),
-                            Some(3) => "esquerdo + direito".to_string(),
+                            Some(1) => text("canal esquerdo", "left channel").to_string(),
+                            Some(2) => text("canal direito", "right channel").to_string(),
+                            Some(3) => text("esquerdo + direito", "left + right").to_string(),
                             _ => body,
                         },
-                        0x43 => format!("{} ({}a ordem)", d.get(1).copied().unwrap_or(0), d.get(1).copied().unwrap_or(0)),
+                        0x43 => localized!("{} ({}a ordem)", "{} (order {})", d.get(1).copied().unwrap_or(0), d.get(1).copied().unwrap_or(0)),
                         0x30 | 0x20 if d.len() == 5 => format!("{} bytes", u32::from_le_bytes([d[1], d[2], d[3], d[4]])),
                         _ => body,
                     };
                     txt
                 }
-                Some(d) if d.first() == Some(&0xFE) => format!("recusa 0x{:02X}", d.get(1).copied().unwrap_or(0)),
+                Some(d) if d.first() == Some(&0xFE) => localized!("recusa 0x{:02X}", "rejected 0x{:02X}", d.get(1).copied().unwrap_or(0)),
                 Some(d) => hex(&d),
-                None => "sem resposta".to_string(),
+                None => text("sem resposta", "no reply").to_string(),
             }
         };
         for (label, op) in [
-            ("Chip", 0x39),
-            ("Estrutura ANC", 0x2E),
-            ("Canal ANC", 0x3E),
-            ("Maximo de filtros", 0x43),
-            ("Tamanho dos coeficientes", 0x30),
+            (text("Família do chip", "Chip family"), 0x39),
+            (text("Estrutura ANC", "ANC structure"), 0x2E),
+            (text("Canal ANC", "ANC channel"), 0x3E),
+            (text("Limite de filtros ANC", "ANC filter limit"), 0x43),
+            (text("Tamanho dos coeficientes", "Coefficient size"), 0x30),
         ] {
             let v = q(self, op);
             out.push((label.to_string(), v));
         }
-        out.push(("Porta".to_string(), self.name.clone()));
+        out.push((text("Porta", "Port").to_string(), self.name.clone()));
         out
     }
 
@@ -234,13 +241,13 @@ impl Anc {
         p.extend_from_slice(&v.to_le_bytes());
         match self.try_send(0x29, &p, Duration::from_secs(3))? {
             d if d.first() == Some(&0x29) => {}
-            d if d.first() == Some(&0xFE) => return Err(format!("recusa {}", hex(&d))),
-            d => return Err(format!("resposta inesperada {}", hex(&d))),
+            d if d.first() == Some(&0xFE) => return Err(localized!("recusa {}", "rejected {}", hex(&d))),
+            d => return Err(localized!("resposta inesperada {}", "unexpected reply {}", hex(&d))),
         }
         std::thread::sleep(Duration::from_millis(120));
-        let read = self.get_gain(id).ok_or("sem leitura de conferência")?;
+        let read = self.get_gain(id).ok_or(text("sem leitura de conferência", "could not verify the value"))?;
         if read.to_bits() != v.to_bits() {
-            return Err(format!("valor lido {read:.9} difere do solicitado {v:.9}"));
+            return Err(localized!("valor lido {read:.9} difere do solicitado {v:.9}", "read {read:.9} but requested {v:.9}"));
         }
         Ok(read)
     }
@@ -248,34 +255,27 @@ impl Anc {
     fn set_mode(&mut self, op: u8) -> Result<(), String> {
         match self.try_send(op, &[], Duration::from_secs(3))? {
             d if d == vec![op] => Ok(()),
-            d if d.first() == Some(&0xFE) => Err(format!("fone recusou: {}", hex(&d))),
-            d => Err(format!("resposta inesperada: {}", hex(&d))),
+            d if d.first() == Some(&0xFE) => Err(localized!("fone recusou: {}", "earbuds rejected: {}", hex(&d))),
+            d => Err(localized!("resposta inesperada: {}", "unexpected reply: {}", hex(&d))),
         }
-    }
-
-    fn read_gains(&mut self) -> Result<Vec<u8>, String> {
-        self.send(0x3F, b"123456", Duration::from_millis(2000));
-        let d = self.send(0x2C, &[], Duration::from_millis(4000))
-            .ok_or("sem resposta para 0x2C")?;
-        if d.first() != Some(&0x2C) || d.len() != 237 {
-            return Err(format!("resposta inesperada: {}", hex(&d)));
-        }
-        Ok(d[1..].to_vec())
     }
 
     fn read_file(&mut self, id: u32) -> Result<Vec<u8>, String> {
         self.send(0x3F, b"123456", Duration::from_millis(2000));
         let h = self.send(0x34, &id.to_le_bytes(), Duration::from_millis(3000))
-            .ok_or("sem resposta para 0x34")?;
+            .ok_or(text("sem resposta para 0x34", "no reply for 0x34"))?;
         if h.first() == Some(&0xFE) {
-            return Err(format!("recusa 0x{:02X}", h.get(1).copied().unwrap_or(0)));
+            return Err(localized!("recusa 0x{:02X}", "rejected 0x{:02X}", h.get(1).copied().unwrap_or(0)));
         }
         if h.first() != Some(&0x34) || h.len() != 5 {
-            return Err(format!("cabecalho inesperado: {}", hex(&h)));
+            return Err(localized!("cabecalho inesperado: {}", "unexpected header: {}", hex(&h)));
         }
         let total = u32::from_le_bytes([h[1], h[2], h[3], h[4]]) as usize;
+        if id == 2 && total != 236 {
+            return Err(localized!("Tamanho de ganhos inválido ({total} bytes).", "Invalid gain size ({total} bytes)."));
+        }
         if id == 0 && total != 496 {
-            return Err(format!("tamanho de coeficientes inesperado: {total} bytes"));
+            return Err(localized!("tamanho de coeficientes inesperado: {total} bytes", "unexpected coefficient size: {total} bytes"));
         }
         let mut out = Vec::with_capacity(total);
         let mut off = 0u32;
@@ -285,9 +285,9 @@ impl Anc {
             p.extend_from_slice(&off.to_le_bytes());
             p.extend_from_slice(&want.to_le_bytes());
             let d = self.send(0x35, &p, Duration::from_millis(4000))
-                .ok_or("sem resposta para 0x35")?;
+                .ok_or(text("sem resposta para 0x35", "no reply for 0x35"))?;
             if d.first() != Some(&0x35) || d.len() != 1 + want as usize {
-                return Err(format!("0x35 falhou em offset {off}: {}", hex(&d)));
+                return Err(localized!("0x35 falhou em offset {off}: {}", "0x35 failed at offset {off}: {}", hex(&d)));
             }
             out.extend_from_slice(&d[1..]);
             off += (d.len() - 1) as u32;
@@ -299,16 +299,18 @@ impl Anc {
 
 // ---------------------------------------------------------------- ganhos
 
-const GANHOS: [(u32, &str); 8] = [
-    (0x14, "L FF (cancelamento esq)"),
-    (0x1F, "L FB (realimentacao esq)"),
-    (0x44, "L transparencia esq"),
-    (0x57, "L compensacao esq"),
-    (0x58, "R FF (cancelamento dir)"),
-    (0x59, "R FB (realimentacao dir)"),
-    (0x5A, "R transparencia dir"),
-    (0x5B, "R compensacao dir"),
-];
+fn gain_labels() -> [(u32, &'static str); 8] {
+    [
+        (0x14, text("L FF (cancelamento esq)", "Left FF (cancellation)")),
+        (0x1F, text("L FB (realimentacao esq)", "Left FB (feedback)")),
+        (0x44, text("L transparencia esq", "Left transparency")),
+        (0x57, text("L compensacao esq", "Left compensation")),
+        (0x58, text("R FF (cancelamento dir)", "Right FF (cancellation)")),
+        (0x59, text("R FB (realimentacao dir)", "Right FB (feedback)")),
+        (0x5A, text("R transparencia dir", "Right transparency")),
+        (0x5B, text("R compensacao dir", "Right compensation")),
+    ]
+}
 
 const ORIGINAIS: [(u32, f32); 8] = [
     (0x14, f32::from_bits(0x3E00E9F9)),
@@ -357,26 +359,26 @@ fn media_session() -> Option<windows::Media::Control::GlobalSystemMediaTransport
 
 fn media_info() -> String {
     let Some(s) = media_session() else {
-        return "Nenhuma sessao de midia ativa.".to_string();
+        return text("Nenhuma sessao de midia ativa.", "No active media session.").to_string();
     };
     let app = s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
     let st = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).unwrap_or(PlayStatus::Closed);
     let st_nome = match st {
-        PlayStatus::Playing => "tocando",
-        PlayStatus::Paused => "pausado",
-        PlayStatus::Stopped => "parado",
-        PlayStatus::Changing => "trocando",
-        PlayStatus::Opened => "aberto",
-        _ => "indefinido",
+        PlayStatus::Playing => text("tocando", "playing"),
+        PlayStatus::Paused => text("pausado", "paused"),
+        PlayStatus::Stopped => text("parado", "stopped"),
+        PlayStatus::Changing => text("trocando", "changing"),
+        PlayStatus::Opened => text("aberto", "open"),
+        _ => text("indefinido", "unknown"),
     };
     let props = s.TryGetMediaPropertiesAsync().and_then(|o| o.join()).ok();
     let title = props.as_ref().and_then(|p| p.Title().ok()).map(|h| h.to_string()).unwrap_or_default();
     let artist = props.as_ref().and_then(|p| p.Artist().ok()).map(|h| h.to_string()).unwrap_or_default();
-    let mut out = format!("app: {app}\nestado: {st_nome}\ntitulo: {title}\nartista: {artist}");
+    let mut out = localized!("app: {app}\nestado: {st_nome}\ntitulo: {title}\nartista: {artist}", "app: {app}\nstatus: {st_nome}\ntitle: {title}\nartist: {artist}");
     if let Ok(tl) = s.GetTimelineProperties() {
         let pos = tl.Position().map(|d| d.Duration).unwrap_or(0) as f64 / 1e7;
         let end = tl.EndTime().map(|d| d.Duration).unwrap_or(0) as f64 / 1e7;
-        out.push_str(&format!("\ntempo: {:02}:{:02} / {:02}:{:02}",
+        out.push_str(&localized!("\ntempo: {:02}:{:02} / {:02}:{:02}", "\ntime: {:02}:{:02} / {:02}:{:02}",
             (pos / 60.0) as u32, (pos % 60.0) as u32,
             (end / 60.0) as u32, (end % 60.0) as u32));
     }
@@ -385,18 +387,18 @@ fn media_info() -> String {
 
 fn media_cmd(cmd: &str) -> String {
     let Some(s) = media_session() else {
-        return "Nenhuma sessao de midia ativa.".to_string();
+        return text("Nenhuma sessao de midia ativa.", "No active media session.").to_string();
     };
     let r = match cmd {
         "toggle" => s.TryTogglePlayPauseAsync().and_then(|o| o.join()),
         "next" => s.TrySkipNextAsync().and_then(|o| o.join()),
         "prev" => s.TrySkipPreviousAsync().and_then(|o| o.join()),
-        _ => return "comando invalido".to_string(),
+        _ => return text("comando invalido", "invalid command").to_string(),
     };
     match r {
-        Ok(true) => "Comando aceito pelo player do Windows.".to_string(),
-        Ok(false) => "O player do Windows recusou este comando.".to_string(),
-        Err(e) => format!("falhou: {e}"),
+        Ok(true) => text("Comando aceito pelo player do Windows.", "Windows player accepted the command.").to_string(),
+        Ok(false) => text("O player do Windows recusou este comando.", "Windows player rejected the command.").to_string(),
+        Err(e) => localized!("falhou: {e}", "failed: {e}"),
     }
 }
 
@@ -546,7 +548,7 @@ fn main() {
                 let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
                 let dir = root.join("registros").join(format!("app_leitura_{now}"));
                 let _ = fs::create_dir_all(&dir);
-                match a.read_gains() {
+                match a.read_file(2) {
                     Ok(g) => {
                         let p = dir.join("anc_gains.bin");
                         if fs::write(&p, &g).is_ok() {
@@ -605,7 +607,7 @@ fn main() {
             "12" => {
                 let Some(a) = &mut anc else { println!("  Sem conexao."); continue };
                 println!("  Leitura de ganhos ANC:");
-                for (id, nome) in GANHOS {
+                for (id, nome) in gain_labels() {
                     match a.get_gain(id) {
                         Some(v) => println!("    0x{id:02X}  {nome:<28} {v:>10.6}  ({:>7.2} dB)", dbde(v)),
                         None => println!("    0x{id:02X}  {nome:<28} sem leitura"),
@@ -615,7 +617,7 @@ fn main() {
             "13" => {
                 let Some(a) = &mut anc else { println!("  Sem conexao."); continue };
                 println!("  Valores originais:");
-                for (id, nome) in GANHOS {
+                for (id, nome) in gain_labels() {
                     let orig = ORIGINAIS.iter().find(|(i, _)| *i == id).map(|(_, v)| *v).unwrap();
                     println!("    0x{id:02X}  {nome:<28} {orig:>10.6}  ({:>7.2} dB)", dbde(orig));
                 }
@@ -693,14 +695,14 @@ pub(crate) fn run_action(action: &str, root: &PathBuf, extra: Option<&str>) -> R
         "normal" | "anc" | "transparencia" => {
             let mode = Mode::from_action(action).expect("ação de modo reconhecida");
             Anc::open()?.set_mode(mode_opcode(mode))?;
-            println!("Comando confirmado pelo fone: {}.", mode.label());
+            println!("{}", localized!("Comando confirmado pelo fone: {}.", "Earbuds confirmed: {}.", mode.label()));
         }
         "ler-perfil-ganhos" => {
             let gains = read_profile_gains(&mut Anc::open()?)?;
             println!("{}", serde_json::to_string(&gains)?);
         }
         "reaplicar-perfil" => {
-            let profile = serde_json::from_str(extra.ok_or("Informe um perfil de reconexão.")?)?;
+            let profile = serde_json::from_str(extra.ok_or(text("Informe um perfil de reconexão.", "Provide a reconnection profile."))?)?;
             reapply_profile(profile)?;
         }
         "info" => {
@@ -710,33 +712,38 @@ pub(crate) fn run_action(action: &str, root: &PathBuf, extra: Option<&str>) -> R
         }
         "ganhos" => {
             let mut anc = Anc::open()?;
-            for (id, label) in GANHOS {
+            for (id, label) in gain_labels() {
                 match anc.get_gain(id) {
                     Some(value) => println!("{label}: {:.2} dB", dbde(value)),
-                    None => println!("{label}: sem leitura"),
+                    None => println!("{}", localized!("{label}: sem leitura", "{label}: unavailable")),
                 }
             }
         }
         "curvas-anc" => {
             let data = Anc::open()?.read_file(0)?;
-            let version = u16::from_le_bytes([data[0], data[1]]);
-            let count = u16::from_le_bytes([data[2], data[3]]) as usize;
-            let header_end = 4 + count * 6;
-            let headers = data.get(4..header_end).ok_or("Cabeçalho de curvas ANC inválido.")?;
-            println!("Filtros ANC no fone (somente leitura), formato {version}:");
-            for entry in headers.chunks_exact(6) {
-                let id = u16::from_le_bytes([entry[0], entry[1]]);
-                let offset = u16::from_le_bytes([entry[2], entry[3]]) as usize;
-                let size = u16::from_le_bytes([entry[4], entry[5]]) as usize;
-                if header_end + offset + size > data.len() || size % 40 != 0 {
-                    return Err(format!("Curva 0x{id:04X} tem tamanho ou deslocamento inválido.").into());
-                }
-                println!("Curva 0x{id:04X}: {} seções biquad, {size} bytes.", size / 40);
+            let filters = anc_dsp::parse(&data).ok_or(text(
+                "Formato de filtros ANC desconhecido ou inválido.",
+                "Unknown or invalid ANC filter format.",
+            ))?;
+            println!("{}", text("DSP • Filtros ANC em cascata", "DSP • Cascaded ANC filters"));
+            for f in filters {
+                let id = f.id;
+                let n = f.sections;
+                let radius = f.radius;
+                let dc = f.dc_db.map(|db| if db.abs() < 0.005 { "0.00 dB".to_string() } else { format!("{db:+.2} dB") }).unwrap_or_else(|| "—".into());
+                println!("{}", localized!(
+                    "ID {id} · {n} seções · maior raio de polo {radius:.6} · ganho DC {dc}",
+                    "ID {id} · {n} sections · max pole radius {radius:.6} · DC gain {dc}"
+                ));
             }
+            println!("{}", text(
+                "Resposta calculada dos filtros ANC. EQ musical e modo jogo sem leitura confirmada.",
+                "Calculated ANC filter response. Music EQ and game mode readout unverified.",
+            ));
         }
         "exportar-anc" => {
             let mut anc = Anc::open()?;
-            let gains = anc.read_gains()?;
+            let gains = anc.read_file(2)?;
             let coefficients = anc.read_file(0)?;
             let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
             let dir = root.join("registros").join(format!("app_leitura_{now}_{}", std::process::id()));
@@ -746,16 +753,16 @@ pub(crate) fn run_action(action: &str, root: &PathBuf, extra: Option<&str>) -> R
             fs::write(temp.path().join("anc_gains.bin"), gains)?;
             fs::write(temp.path().join("anc_coeff.bin"), coefficients)?;
             fs::rename(temp.path(), &dir)?;
-            println!("Parâmetros ANC exportados: {}", dir.display());
+            println!("{}", localized!("Parâmetros ANC exportados: {}", "ANC parameters exported: {}", dir.display()));
         }
         "ganho-15" | "restaurar" => {
             let ff = [(0x14, 0.177828), (0x58, 0.177828)];
             let targets = if action == "ganho-15" { &ff[..] } else { &ORIGINAIS[..] };
             apply_verified_gains(&mut Anc::open()?, targets)?;
             if structured && action == "restaurar" {
-                print_update(original_profile(None), "Ganhos confirmados por leitura do fone.".into())?;
+                print_update(original_profile(None), text("Ganhos confirmados por leitura do fone.", "Gains verified on the earbuds.").into())?;
             } else {
-                println!("Ganhos confirmados por leitura do fone.");
+                println!("{}", localized!("Ganhos confirmados por leitura do fone.", "Gains verified on the earbuds."));
             }
         }
         "restaurar-fone" => {
@@ -763,8 +770,8 @@ pub(crate) fn run_action(action: &str, root: &PathBuf, extra: Option<&str>) -> R
             apply_verified_gains(&mut anc, &ORIGINAIS)?;
             let mode = anc.set_mode(mode_opcode(Mode::Normal));
             let display = match &mode {
-                Ok(()) => "Fone: ganhos originais conferidos e comando Normal confirmado.".into(),
-                Err(error) => format!("Ganhos originais conferidos; modo Normal não confirmado: {error}"),
+                Ok(()) => text("Fone: ganhos originais conferidos e comando Normal confirmado.", "Earbuds: original gains verified and Normal mode confirmed.").into(),
+                Err(error) => localized!("Ganhos originais conferidos; modo Normal não confirmado: {error}", "Original gains verified. Normal mode unconfirmed: {error}"),
             };
             if structured {
                 print_update(original_profile(mode.ok().map(|()| Mode::Normal)), display)?;
@@ -774,7 +781,7 @@ pub(crate) fn run_action(action: &str, root: &PathBuf, extra: Option<&str>) -> R
                 println!("{display}");
             }
         }
-        _ => return Err(format!("Ação inválida: {action}").into()),
+        _ => return Err(localized!("Ação inválida: {action}", "Invalid action: {action}").into()),
     }
     Ok(())
 }
@@ -784,7 +791,7 @@ fn run_gain_action(action: &str, structured: bool) -> Result<(), Box<dyn std::er
     let (ids, original_db, original, max_db) = match parts.get(1) {
         Some(&"anc") => (ANC_IDS, -18.0, ORIGINAIS[0].1, MAX_ANC_DB),
         Some(&"trans") => (TRANSPARENCY_IDS, -6.0, ORIGINAIS[2].1, MAX_TRANSPARENCY_DB),
-        _ => return Err("Tipo de ganho inválido.".into()),
+        _ => return Err(text("Tipo de ganho inválido.", "Invalid gain type.").into()),
     };
     let operation = parts.get(2).copied();
     let direct = match parts.as_slice() {
@@ -792,18 +799,18 @@ fn run_gain_action(action: &str, structured: bool) -> Result<(), Box<dyn std::er
         [_, _, "set", input] => {
             let value = input.parse::<f64>()?;
             if !(MIN_DB..=max_db).contains(&value) {
-                return Err(format!("Informe um ganho entre -30 e {max_db} dB.").into());
+                return Err(localized!("Informe um ganho entre -30 e {max_db} dB.", "Enter a gain from -30 to {max_db} dB.").into());
             }
             Some(value)
         }
-        _ => return Err("Operação de ganho inválida.".into()),
+        _ => return Err(text("Operação de ganho inválida.", "Invalid gain operation.").into()),
     };
     let mut anc = Anc::open()?;
     let previous = if direct.is_none() {
         let [left, right] = ids.map(|id| anc.get_gain(id).filter(|v| v.is_finite() && *v > 0.0));
         Some([
-            left.ok_or("Sem leitura do ganho esquerdo.")?,
-            right.ok_or("Sem leitura do ganho direito.")?,
+            left.ok_or(text("Sem leitura do ganho esquerdo.", "Left gain unavailable."))?,
+            right.ok_or(text("Sem leitura do ganho direito.", "Right gain unavailable."))?,
         ])
     } else {
         None
@@ -823,7 +830,7 @@ fn run_gain_action(action: &str, structured: bool) -> Result<(), Box<dyn std::er
             return Ok(());
         }
         if (left - right).abs() > 0.01 {
-            return Err("Ganhos diferentes entre os lados. Clique no valor para definir o par.".into());
+            return Err(text("Ganhos diferentes entre os lados. Clique no valor para definir o par.", "Gains differ. Click the value to set both earbuds.").into());
         }
         let step = if operation == Some("up") { 1.0 } else { -1.0 };
         ((left * 100.0).round() / 100.0 + step).clamp(MIN_DB, max_db)
@@ -886,7 +893,7 @@ fn read_profile_gains(anc: &mut Anc) -> Result<Gains, String> {
         transparency: read_pair(TRANSPARENCY_IDS),
     };
     if gains.anc.is_none() || gains.transparency.is_none() {
-        return Err("A leitura inicial não confirmou ambos os pares de ganho.".into());
+        return Err(text("A leitura inicial não confirmou ambos os pares de ganho.", "Initial read failed to confirm both gain pairs.").into());
     }
     gains.targets()?;
     Ok(gains)
@@ -895,10 +902,10 @@ fn read_profile_gains(anc: &mut Anc) -> Result<Gains, String> {
 fn reapply_profile(mut profile: Profile) -> Result<(), Box<dyn std::error::Error>> {
     let targets = profile.gains.targets()?;
     if profile.is_empty() {
-        return Err("Nenhuma configuração de reconexão confirmada.".into());
+        return Err(text("Nenhuma configuração de reconexão confirmada.", "No confirmed reconnection settings.").into());
     }
     if !mali2_inspector::kuba_windows_device::connected()? {
-        return Err("O Mali 2 desconectou antes de reaplicar o perfil.".into());
+        return Err(text("O Mali 2 desconectou antes de reaplicar o perfil.", "Mali 2 disconnected before restoring the profile.").into());
     }
     let mut anc = Anc::open().or_else(|first_error| {
         // O enlace pode subir antes de a porta serial aceitar a primeira consulta.
@@ -911,13 +918,13 @@ fn reapply_profile(mut profile: Profile) -> Result<(), Box<dyn std::error::Error
     apply_verified_gains(&mut anc, &targets)?;
     let message = match profile.mode {
         Some(mode) => match anc.set_mode(mode_opcode(mode)) {
-            Ok(()) => format!("Perfil conferido. Comando {} confirmado pelo fone.", mode.label()),
+            Ok(()) => localized!("Perfil conferido. Comando {} confirmado pelo fone.", "Profile checked. Earbuds confirmed {}.", mode.label()),
             Err(error) => {
                 profile.mode = None;
-                format!("Modo {} não confirmado: {error}", mode.label())
+                localized!("Modo {} não confirmado: {error}", "Mode {} unconfirmed: {error}", mode.label())
             }
         },
-        None => "Ganhos do perfil conferidos.".into(),
+        None => text("Ganhos do perfil conferidos.", "Profile gains verified.").into(),
     };
     print_update(profile, message)?;
     Ok(())
@@ -927,7 +934,7 @@ fn apply_verified_gains(anc: &mut Anc, targets: &[(u32, f32)]) -> Result<(), Str
     let before = targets.iter().map(|&(id, _)| {
         anc.get_gain(id)
             .filter(|value| value.is_finite())
-            .ok_or_else(|| format!("Sem leitura do ganho 0x{id:02X}. Nenhum ganho alterado."))
+            .ok_or_else(|| localized!("Sem leitura do ganho 0x{id:02X}. Nenhum ganho alterado.", "Could not read gain 0x{id:02X}. No gains changed."))
     }).collect::<Result<Vec<_>, _>>()?;
     write_verified_gains(targets, &before, |id, value| anc.set_gain(id, value))
 }
@@ -951,11 +958,11 @@ fn write_verified_gains(
                 }
             }
             let recovery = if failed.is_empty() {
-                "Valores anteriores conferidos.".to_string()
+                text("Valores anteriores conferidos.", "Previous values verified.").to_string()
             } else {
-                format!("Restauração não confirmada para {}. Leia os ganhos antes de tentar novamente.", failed.join(", "))
+                localized!("Restauração não confirmada para {}. Leia os ganhos antes de tentar novamente.", "Could not verify restoration for {}. Read gains before retrying.", failed.join(", "))
             };
-            return Err(format!("Falha no ganho 0x{id:02X}: {error}. {recovery}"));
+            return Err(localized!("Falha no ganho 0x{id:02X}: {error}. {recovery}", "Gain 0x{id:02X} failed: {error}. {recovery}"));
         }
     }
     Ok(())
@@ -977,7 +984,7 @@ mod gain_tests {
             }
         });
         assert_eq!(operations, [(1, 0.7), (2, 0.7), (2, 0.4), (1, 0.3)]);
-        assert!(result.unwrap_err().contains("Valores anteriores conferidos"));
+        assert!(result.unwrap_err().contains(text("Valores anteriores conferidos", "Previous values verified")));
     }
 
     #[test]

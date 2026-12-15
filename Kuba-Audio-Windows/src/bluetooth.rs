@@ -1,4 +1,6 @@
 //! Windows Classic status plus the project's validated ANC controller.
+use crate::locale;
+use mali2_inspector::localized;
 use std::{
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
@@ -15,6 +17,7 @@ use crate::{
 #[derive(Clone, Copy, Debug)]
 pub enum Command {
     Connect,
+    Disconnect,
     Cache(bool),
     Mode(Mode),
     Apply([Option<f64>; 2]),
@@ -54,7 +57,12 @@ fn call(path: &Path, command: &str, argument: Option<&str>) -> Result<String, St
         .args(argument)
         .creation_flags(0x08000000)
         .output()
-        .map_err(|error| format!("Controlador Windows indisponível: {error}"))?;
+        .map_err(|error| {
+            localized!(
+                "Controlador Windows indisponível: {error}",
+                "Windows controller unavailable: {error}"
+            )
+        })?;
     let buffer = if out.status.success() {
         &out.stdout
     } else {
@@ -97,7 +105,7 @@ fn draft_gain(
 ) -> Result<Option<[f32; 2]>, String> {
     let Some(value) = value else { return Ok(None) };
     if !(-30.0..=max).contains(&value) {
-        return Err(format!("O valor deve estar entre −30 e {max} dB."));
+        return Err(format!("{} {max} dB.", locale::strings().gain_range));
     }
     let linear = if value == original_db {
         original_linear
@@ -128,8 +136,9 @@ impl Worker {
             let mut next = self.cache.clone();
             next.profile.gains.merge(self.live);
             next.profile.mode = self.view.mode.or(next.profile.mode);
-            next.save(&cache_path())
-                .map_err(|error| format!("Cache de ajustes: {error}"))?;
+            next.save(&cache_path()).map_err(|error| {
+                localized!("Cache de ajustes: {error}", "Saved settings: {error}")
+            })?;
             self.cache = next;
         }
         Ok(())
@@ -146,6 +155,11 @@ impl Worker {
         }
     }
 
+    fn read_battery(&mut self) {
+        let result = self.view.connected.then(device::battery).flatten();
+        self.view.battery = result.as_ref().map(|b| b.percent);
+        self.view.battery_at = result.and_then(|b| b.timestamp_utc);
+    }
     fn observe(&mut self, publish: &impl Fn(View)) {
         let Ok(connected) = device::connected() else {
             return;
@@ -156,6 +170,7 @@ impl Worker {
         self.view.connected = connected;
         self.view.mode = None;
         self.view.battery = None;
+        self.view.battery_at = None;
         self.view.gains = [None; 2];
         self.live = Gains::default();
         self.view.gain_revision = self.view.gain_revision.wrapping_add(1);
@@ -163,7 +178,7 @@ impl Worker {
         if !connected {
             return;
         }
-        self.view.battery = device::battery().map(|battery| battery.percent);
+        self.read_battery();
         let should_restore = self.cache.enabled && !self.cache.profile.is_empty();
         if should_restore {
             match apply(&self.path, self.cache.profile) {
@@ -172,7 +187,10 @@ impl Worker {
                     self.set_gains(result.profile.gains, false);
                     self.view.message = result.display;
                 }
-                Err(error) => self.view.message = format!("Cache de ajustes: {error}"),
+                Err(error) => {
+                    self.view.message =
+                        localized!("Cache de ajustes: {error}", "Saved settings: {error}")
+                }
             }
         }
         match read_gains(&self.path) {
@@ -191,13 +209,34 @@ impl Worker {
 
     fn command(&mut self, command: Command, publish: &impl Fn(View)) -> Result<(), String> {
         match command {
+            Command::Disconnect => {
+                if !self.view.connected {
+                    return Ok(());
+                }
+                let requested = device::disconnect().is_ok();
+                for _ in 0..10 {
+                    std::thread::sleep(Duration::from_millis(150));
+                    if matches!(device::connected(), Ok(false)) {
+                        self.observe(publish);
+                        self.view.message = String::new();
+                        return Ok(());
+                    }
+                    if !requested {
+                        break;
+                    }
+                }
+                open::that("ms-settings:bluetooth").map_err(|e| e.to_string())?;
+                self.view.message = localized!(
+                    "Selecione Desconectar no Mali 2. O pareamento será mantido.",
+                    "Choose Disconnect on Mali 2. Pairing will be kept."
+                );
+            }
             Command::Connect => {
                 if !matches!(device::connected(), Ok(true))
                     && call(&self.path, "info", None).is_err()
                 {
                     open::that("ms-settings:bluetooth").map_err(|error| error.to_string())?;
-                    self.view.message =
-                        "Selecione o Mali 2 nas configurações Bluetooth do Windows.".into();
+                    self.view.message = locale::strings().pair.into();
                 }
                 self.observe(publish);
             }
@@ -213,9 +252,9 @@ impl Worker {
                         Profile::default()
                     },
                 };
-                cache
-                    .save(&cache_path())
-                    .map_err(|error| format!("Cache de ajustes: {error}"))?;
+                cache.save(&cache_path()).map_err(|error| {
+                    localized!("Cache de ajustes: {error}", "Saved settings: {error}")
+                })?;
                 self.cache = cache;
                 self.view.cache = enabled;
             }
@@ -246,6 +285,7 @@ impl Worker {
                 });
                 self.view.message = match result {
                     Ok(update) => {
+                        self.view.restored = true;
                         self.view.mode = update.profile.mode.or(self.view.mode);
                         self.set_gains(update.profile.gains, true);
                         match self.persist_state() {
@@ -253,21 +293,24 @@ impl Worker {
                             Err(error) => format!("{}\n{error}", update.display),
                         }
                     }
-                    Err(error) => format!("Fone: {error}"),
+                    Err(error) => localized!("Fone: {error}", "Earbuds: {error}"),
                 };
+            }
+            Command::Advanced("curvas-anc") => {
+                self.view.bank = Some(crate::controller::read_curve_bank()?);
+                self.view.message = mali2_inspector::language::text(
+                    "Filtros lidos. Simulação local.",
+                    "Filters read. Local preview.",
+                )
+                .into();
             }
             Command::Advanced("battery") => {
                 self.observe(publish);
-                self.view.battery = self
-                    .view
-                    .connected
-                    .then(device::battery)
-                    .flatten()
-                    .map(|battery| battery.percent);
+                self.read_battery();
                 self.view.message = if self.view.battery.is_some() {
-                    "Bateria atualizada pelo Windows."
+                    locale::strings().refresh_ok
                 } else {
-                    "Bateria geral indisponível."
+                    locale::strings().no_battery
                 }
                 .into();
             }
@@ -279,8 +322,8 @@ impl Worker {
                 self.persist_state()?;
             }
             Command::Advanced(
-                command @ ("info" | "curvas-anc" | "exportar-anc" | "media" | "prev" | "toggle"
-                | "next" | "volume-down" | "volume-up"),
+                command @ ("info" | "exportar-anc" | "media" | "prev" | "toggle" | "next"
+                | "volume-down" | "volume-up"),
             ) => {
                 self.view.message = call(&self.path, command, None)?;
             }
@@ -293,14 +336,17 @@ impl Worker {
 pub fn worker(rx: Receiver<Command>, publish: impl Fn(View)) {
     let mut view = View::default();
     let cache = load_cache().unwrap_or_else(|error| {
-        view.message = format!("Cache de ajustes: {error}");
+        view.message = localized!("Cache de ajustes: {error}", "Saved settings: {error}");
         Settings::default()
     });
     view.cache = cache.enabled;
     let path = match std::env::current_exe() {
         Ok(path) => path,
         Err(error) => {
-            view.message = format!("Controlador Windows indisponível: {error}");
+            view.message = localized!(
+                "Controlador Windows indisponível: {error}",
+                "Windows controller unavailable: {error}"
+            );
             publish(view);
             return;
         }
@@ -315,18 +361,22 @@ pub fn worker(rx: Receiver<Command>, publish: impl Fn(View)) {
     loop {
         worker.observe(&publish);
         if worker.view.connected && battery_timer.elapsed() >= Duration::from_secs(15) {
-            worker.view.battery = device::battery().map(|battery| battery.percent);
+            worker.read_battery();
             battery_timer = Instant::now();
         }
         publish(worker.view.clone());
+        worker.view.bank = None;
+        worker.view.restored = false;
         match rx.recv_timeout(Duration::from_secs(2)) {
             Ok(Command::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Ok(command) => {
+                worker.view.connecting = matches!(command, Command::Connect);
                 worker.view.busy = true;
                 publish(worker.view.clone());
                 if let Err(error) = worker.command(command, &publish) {
                     worker.view.message = error;
                 }
+                worker.view.connecting = false;
                 worker.view.busy = false;
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}

@@ -1,3 +1,4 @@
+use crate::{language::text, localized};
 use std::{
     env,
     error::Error,
@@ -68,7 +69,7 @@ fn volume(change: Option<f32>) -> Result<()> {
             }
         }
         let [(device, label)] = candidates.as_slice() else {
-            return Err("a saída estéreo do Mali 2 está indisponível ou ambígua".into());
+            return Err(text("a saída estéreo do Mali 2 está indisponível ou ambígua", "Mali 2 stereo output unavailable or ambiguous").into());
         };
         let control: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
         let current = control.GetMasterVolumeLevelScalar()?;
@@ -76,13 +77,12 @@ fn volume(change: Option<f32>) -> Result<()> {
             control.SetMasterVolumeLevelScalar((current + delta).clamp(0.0, 1.0), null())?;
         }
         let observed = control.GetMasterVolumeLevelScalar()?;
-        println!(
-            "Volume Windows [{label}]: {:.2}% (mudo={})",
+        println!("{}", localized!("Volume Windows [{label}]: {:.2}% (mudo={})", "Windows volume [{label}]: {:.2}% (muted={})",
             observed * 100.0,
             control.GetMute()?.as_bool()
-        );
+        ));
         if let Ok(default) = system.GetDefaultAudioEndpoint(eRender, eMultimedia) {
-            println!("Saída padrão multimídia: {}", name(&default)?);
+            println!("{}", localized!("Saída padrão multimídia: {}", "Default media output: {}", name(&default)?));
         }
     }
     Ok(())
@@ -96,11 +96,11 @@ pub fn endpoint_volume(change: Option<f32>) -> Result<()> {
 
 fn playback_label(state: Playback) -> &'static str {
     match state {
-        Playback::Playing => "tocando",
-        Playback::Paused => "pausado",
-        Playback::Stopped => "parado",
+        Playback::Playing => text("tocando", "playing"),
+        Playback::Paused => text("pausado", "paused"),
+        Playback::Stopped => text("parado", "stopped"),
         Playback::Changing => "mudando de estado",
-        Playback::Opened => "aberto",
+        Playback::Opened => text("aberto", "open"),
         Playback::Closed => "fechado",
         _ => "desconhecido",
     }
@@ -237,3 +237,59 @@ pub fn panel(address: u64) -> Result<()> {
         }
     }
 }
+
+/// UI metering uses Windows endpoints only. No samples are captured or retained.
+pub fn stereo_level(set:Option<f32>)->Result<(f32,bool)> {
+    unsafe {CoInitializeEx(None,COINIT_MULTITHREADED).ok()?;}
+    let _com=Com;
+    unsafe {
+        let system:IMMDeviceEnumerator=CoCreateInstance(&MMDeviceEnumerator,None,CLSCTX_ALL)?;
+        let devices=system.EnumAudioEndpoints(eRender,DEVICE_STATE_ACTIVE)?;
+        let mut targets=Vec::new();
+        for i in 0..devices.GetCount()? {
+            let device=devices.Item(i)?;
+            let s=name(&device)?.to_lowercase();
+            if s.contains("kuba mali 2") && !["hands-free","hands free","ag audio","mãos livres","headset"].iter().any(|word|s.contains(word)){
+                targets.push(device);
+            }
+        }
+        let [device]=targets.as_slice() else{return Err("Mali 2 stereo unavailable".into())};
+        let volume:IAudioEndpointVolume=device.Activate(CLSCTX_ALL,None)?;
+        if let Some(v)=set {
+            if !(0.0..=1.0).contains(&v){return Err("Invalid level".into())}
+            volume.SetMasterVolumeLevelScalar(v,null())?;
+        }
+        Ok((volume.GetMasterVolumeLevelScalar()?,volume.GetMute()?.as_bool()))
+    }
+}
+pub fn mic_level()->Result<(String,f32,Option<f32>)>{input_level(false)}
+pub fn input_level(mali:bool)->Result<(String,f32,Option<f32>)>{
+    use windows::Win32::Media::Audio::{eCapture,Endpoints::IAudioMeterInformation};
+    unsafe {CoInitializeEx(None,COINIT_MULTITHREADED).ok()?;}
+    let _com=Com;
+    unsafe{
+        let system:IMMDeviceEnumerator=CoCreateInstance(&MMDeviceEnumerator,None,CLSCTX_ALL)?;
+        let device=if mali{
+            let devices=system.EnumAudioEndpoints(eCapture,DEVICE_STATE_ACTIVE)?;
+            let mut matches=Vec::new();
+            for i in 0..devices.GetCount()?{
+                let d=devices.Item(i)?;
+                if name(&d)?.to_lowercase().contains("kuba mali 2"){matches.push(d);}
+            }
+            if matches.len()!=1{return Err("Mali 2 capture unavailable or ambiguous".into())}
+            matches.pop().unwrap()
+        }else{system.GetDefaultAudioEndpoint(eCapture,eMultimedia)?};
+        let meter:IAudioMeterInformation=device.Activate(CLSCTX_ALL,None)?;
+        let gain=device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL,None).and_then(|ctrl|ctrl.GetMasterVolumeLevelScalar()).ok();
+        Ok((name(&device)?,meter.GetPeakValue()?,gain))
+    }
+}
+pub fn now_playing()->Option<(String,String,bool)>{
+    unsafe{CoInitializeEx(None,COINIT_MULTITHREADED).ok().ok()?;}
+    let _com=Com;
+    let session=MediaManager::RequestAsync().ok()?.join().ok()?.GetCurrentSession().ok()?;
+    let props=session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+    let playing=session.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).ok()==Some(Playback::Playing);
+    Some((props.Title().ok()?.to_string(),props.Artist().unwrap_or_default().to_string(),playing))
+}
+

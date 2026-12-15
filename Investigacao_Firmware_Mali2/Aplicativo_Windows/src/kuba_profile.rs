@@ -1,4 +1,5 @@
 //! Preferências locais para restaurar controles de uso normal do Mali 2.
+use crate::{language::text, localized};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -33,8 +34,8 @@ impl Mode {
     pub fn label(self) -> &'static str {
         match self {
             Self::Normal => "Normal",
-            Self::Anc => "Cancelamento",
-            Self::Transparency => "Transparência",
+            Self::Anc => text("Cancelamento", "Noise cancellation"),
+            Self::Transparency => text("Transparência", "Transparency"),
         }
     }
 }
@@ -56,8 +57,7 @@ impl Gains {
             let range = (10f32.powf(MIN_DB as f32 / 20.0))..=(10f32.powf(max as f32 / 20.0));
             if let Some(values) = values {
                 if !values.iter().all(|value| range.contains(value)) {
-                    return Err(format!(
-                        "Perfil contém ganho fora da faixa de {MIN_DB} a {max} dB."
+                    return Err(localized!("Perfil contém ganho fora da faixa de {MIN_DB} a {max} dB.", "Profile gain outside the range of {MIN_DB} to {max} dB."
                     ));
                 }
                 targets.extend(ids.into_iter().zip(values));

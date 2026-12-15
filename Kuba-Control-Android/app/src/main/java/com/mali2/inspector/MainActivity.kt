@@ -1,0 +1,725 @@
+package com.mali2.inspector
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothSocket
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceResponse
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+/** Android controls and local diagnostics for Kuba Mali 2. */
+class MainActivity : Activity() {
+    companion object {
+        private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        private const val REQUEST_CONNECT = 71
+        private const val REQUEST_CONNECTION_NOTICE = 72
+        private const val REQUEST_SAVE = 73
+        private const val EVENT_LIMIT = 420
+        private const val PAGE = "file:///android_asset/cuba_v4/index.html"
+        private const val ACTION_BATTERY_LEVEL = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
+        private const val BATTERY_REFRESH_MS = 60_000L
+        private val devicePattern = Regex(""".*mali\s*2(?:[^0-9].*)?""", RegexOption.IGNORE_CASE)
+
+        private fun bluetoothName(device: BluetoothDevice): String? = try {
+            device.name
+        } catch (denied: SecurityException) {
+            null
+        }
+
+        fun isMali2(device: BluetoothDevice) = bluetoothName(device)?.matches(devicePattern) == true
+    }
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val events = ArrayDeque<JSONObject>()
+    private val prefs by lazy { getSharedPreferences("cuba_eq_layout", MODE_PRIVATE) }
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val adapter get() = getSystemService(BluetoothManager::class.java)?.adapter
+    private val cacheEnabled get() = prefs.getBoolean("remember", false)
+    private lateinit var mediaCard: MediaCard
+    private lateinit var web: WebView
+    private var pendingReport: String? = null
+    private var foreground = false
+    private var disposed = false
+    private var pageReady = false
+    private var a2dp: BluetoothProfile? = null
+    private var profileRequested = false
+    private val batteryLevels = mutableMapOf<BluetoothDevice, Int>()
+    private var target: BluetoothDevice? = null
+    private var confirmedMode: AncIdentity.Mode? = null
+    private var gainBits: IntArray? = null
+    private var syncAttempts = 0
+    private var socketInUse: BluetoothSocket? = null
+    private val busy get() = socketInUse != null
+    private val retrySync = Runnable { syncConnectedDevice() }
+    private val refreshBattery = Runnable {
+        updateConnection()
+        scheduleBatteryRefresh()
+    }
+
+    private val profileListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            if (disposed) {
+                adapter?.closeProfileProxy(profile, proxy)
+                return
+            }
+            a2dp = proxy
+            updateConnection()
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            a2dp = null
+            updateConnection()
+        }
+    }
+
+    private val bluetoothReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                if (!bluetoothEnabled()) {
+                    batteryLevels.clear()
+                    changeDevice(null)
+                }
+                updateConnection()
+                return
+            }
+            val device = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+            } ?: return
+            if (!isMali2(device)) return
+            if (intent.action == ACTION_BATTERY_LEVEL) {
+                val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                if (level in 0..100) batteryLevels[device] = level else batteryLevels.remove(device)
+                if (foreground && device == target) publish()
+                return
+            }
+            if (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_DISCONNECTED) {
+                batteryLevels.remove(device)
+                if (device == target) changeDevice(null)
+                main.post { updateConnection() }
+            } else updateConnection()
+        }
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        title = "Kuba Audio"
+        pendingReport = state?.getString("pendingReport")
+        mediaCard = MediaCard(audio, main) { payload -> evaluate("kubaMedia", payload) }
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(ACTION_BATTERY_LEVEL)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothReceiver, filter, RECEIVER_EXPORTED)
+        else registerReceiver(bluetoothReceiver, filter)
+        showControls()
+        record("APP", "INICIADO", "Android " + Build.VERSION.RELEASE + "; SDK: " + Build.VERSION.SDK_INT)
+        ensureConnectPermission()
+    }
+
+    // The bundled controls need JS to call KubaNative. CSP and the client restrict resources to APK assets.
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private fun enableLocalControls(view: WebView) {
+        view.settings.javaScriptEnabled = true
+    }
+
+    private fun showControls() {
+        web = WebView(this)
+        web.setBackgroundColor(0xFF100E0C.toInt())
+        web.settings.apply {
+            allowFileAccess = false
+            allowContentAccess = false
+            blockNetworkLoads = true
+        }
+        enableLocalControls(web)
+        web.addJavascriptInterface(Bridge(), "KubaNative")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString().substringBefore('?')
+                if (LocalAssets.permits(url)) return null
+                return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), null)
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url != PAGE || disposed) return
+                pageReady = true
+                if (foreground) mediaCard.start()
+                updateConnection()
+                evaluate("kubaRemember", cacheEnabled.toString())
+            }
+        }
+        val content = FrameLayout(this)
+        content.setBackgroundColor(0xFF100E0C.toInt())
+        content.addView(web, FrameLayout.LayoutParams(-1, -1))
+        if (Build.VERSION.SDK_INT >= 35) {
+            content.setOnApplyWindowInsetsListener { view, insets ->
+                val area = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(area.left, area.top, area.right, area.bottom)
+                insets
+            }
+        }
+        setContentView(content)
+        content.requestApplyInsets()
+        web.loadUrl(PAGE)
+    }
+
+    private fun evaluate(function: String, json: String) {
+        if (pageReady && !disposed) web.evaluateJavascript("window.$function($json)", null)
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface
+        fun language(): String = resources.configuration.locales[0].toLanguageTag()
+
+        @JavascriptInterface
+        fun send(payload: String?) {
+            if (payload == null || payload.length > 4096) return
+            main.post {
+                if (disposed || !foreground || !pageReady) return@post
+                try {
+                    handle(JSONObject(payload))
+                } catch (error: JSONException) {
+                    publish(getString(R.string.invalid_data))
+                }
+            }
+        }
+    }
+
+    private fun hasConnectPermission() = Build.VERSION.SDK_INT < 31 ||
+        checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    private fun ensureConnectPermission() {
+        if (!hasConnectPermission()) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_CONNECT)
+        } else {
+            updateConnection()
+            requestNoticePermission()
+        }
+    }
+
+    private fun requestNoticePermission() {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val notice = getSharedPreferences("connection_notice", MODE_PRIVATE)
+        if (notice.getBoolean("permission_requested", false)) return
+        notice.edit().putBoolean("permission_requested", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CONNECTION_NOTICE)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code != REQUEST_CONNECT) return
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            updateConnection()
+            requestNoticePermission()
+        } else record("PERMISSAO", "NEGADA", getString(R.string.permission_needed))
+    }
+
+    private fun bluetoothEnabled() = try {
+        adapter?.isEnabled == true
+    } catch (denied: SecurityException) {
+        false
+    }
+
+    private fun scheduleBatteryRefresh() {
+        main.removeCallbacks(refreshBattery)
+        if (foreground && target != null) main.postDelayed(refreshBattery, BATTERY_REFRESH_MS)
+    }
+
+    private fun connectedDevice(): BluetoothDevice? {
+        if (!hasConnectPermission() || !bluetoothEnabled()) return null
+        return try {
+            if (!profileRequested) {
+                profileRequested = adapter?.getProfileProxy(this, profileListener, BluetoothProfile.A2DP) == true
+            }
+            val devices = a2dp?.connectedDevices.orEmpty().filter(::isMali2)
+            devices.firstOrNull { it == target } ?: devices.firstOrNull()
+        } catch (denied: SecurityException) {
+            null
+        }
+    }
+
+    private fun updateConnection() {
+        if (!foreground || !pageReady || disposed) return
+        changeDevice(connectedDevice())
+        publish()
+    }
+
+    private fun changeDevice(next: BluetoothDevice?) {
+        if (target == next) return
+        main.removeCallbacks(retrySync)
+        target?.let { batteryLevels.remove(it) }
+        closeSocket(socketInUse)
+        socketInUse = null
+        target = next
+        confirmedMode = null
+        gainBits = null
+        syncAttempts = 0
+        evaluate("kubaDeviceDetails", JSONObject.quote(""))
+        publish(clearDraft = true)
+        scheduleBatteryRefresh()
+        syncConnectedDevice()
+    }
+
+    private fun connectPressed() {
+        updateConnection()
+        when {
+            !hasConnectPermission() -> ensureConnectPermission()
+            target == null -> startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            !busy -> {
+                main.removeCallbacks(retrySync)
+                syncAttempts = 0
+                syncConnectedDevice()
+            }
+        }
+    }
+
+    private fun pairDb(offset: Int): Double? {
+        val bits = gainBits ?: return null
+        val left = AncIdentity.db(Float.fromBits(bits[offset]))
+        val right = AncIdentity.db(Float.fromBits(bits[offset + 1]))
+        return left.takeIf { it.isFinite() && abs(it - right) < 0.01 }
+    }
+
+    private fun publish(message: String? = null, clearDraft: Boolean = false) {
+        if (!pageReady || disposed) return
+        val gains = JSONObject().put("anc", pairDb(0) ?: JSONObject.NULL)
+            .put("trans", pairDb(2) ?: JSONObject.NULL)
+        val state = JSONObject()
+            .put("connected", target != null)
+            .put("battery", target?.let { batteryLevels[it] } ?: JSONObject.NULL)
+            .put("bluetoothEnabled", bluetoothEnabled())
+            .put("controlsReady", gainBits != null)
+            .put("busy", busy)
+            .put("mode", confirmedMode?.name?.lowercase() ?: JSONObject.NULL)
+            .put("gains", gains)
+        if (message != null) state.put("message", message)
+        if (clearDraft) state.put("clearDraft", true)
+        evaluate("kubaUpdate", state.toString())
+    }
+
+    private fun saveDeviceCache() {
+        val address = target?.address ?: return
+        if (!cacheEnabled) return
+        val editor = prefs.edit()
+        if (address != prefs.getString("deviceCache", null)) {
+            editor.remove("gainCache").remove("modeCache").putString("deviceCache", address)
+        }
+        gainBits?.let { editor.putString("gainCache", JSONArray(it.toList()).toString()) }
+        confirmedMode?.let { editor.putString("modeCache", it.name) }
+        editor.apply()
+    }
+
+    // Only the active socket may publish a result, including after reconnecting the same device.
+    private inner class Operation(val socket: BluetoothSocket, val session: AncIdentity.Session) {
+        fun gains(values: IntArray, clearDraft: Boolean = false, save: Boolean = true) {
+            main.post {
+                if (disposed || socketInUse !== socket) return@post
+                gainBits = values
+                if (save) saveDeviceCache()
+                publish(clearDraft = clearDraft)
+            }
+        }
+
+        fun mode(value: AncIdentity.Mode) {
+            session.setMode(value)
+            main.post {
+                if (disposed || socketInUse !== socket) return@post
+                confirmedMode = value
+                saveDeviceCache()
+            }
+        }
+    }
+
+    private fun closeSocket(socket: BluetoothSocket?) {
+        try {
+            socket?.close()
+        } catch (ignored: IOException) {
+            // The peer may already have closed this session.
+        }
+    }
+
+    private fun runAnc(
+        origin: String,
+        completed: ((String) -> Unit)? = null,
+        action: Operation.() -> String
+    ) {
+        val device = target ?: return
+        if (disposed || !foreground) return
+        if (busy) {
+            record(origin, "OCUPADO", getString(R.string.busy))
+            return
+        }
+        if (!hasConnectPermission()) {
+            record(origin, "PERMISSAO", getString(R.string.permission_needed))
+            return
+        }
+        if (!isMali2(device)) {
+            record(origin, "ALVO_INCOMPATIVEL", getString(R.string.select_device))
+            completed?.invoke(getString(R.string.unknown_device))
+            return
+        }
+        val socket = try {
+            device.createRfcommSocketToServiceRecord(SPP_UUID)
+        } catch (denied: SecurityException) {
+            record(origin, "PERMISSAO", getString(R.string.permission_needed))
+            return
+        } catch (error: IOException) {
+            val failure = getString(R.string.failed_read, DeviceMessages.describe(this, error))
+            record(origin, "ERRO", failure)
+            completed?.invoke(failure)
+            return
+        }
+        socketInUse = socket
+        val timeout = Runnable {
+            if (socketInUse !== socket || disposed) return@Runnable
+            socketInUse = null
+            closeSocket(socket)
+            record(origin, "TEMPO_LIMITE", getString(R.string.timeout_write))
+            completed?.invoke(getString(R.string.timeout))
+        }
+        record(origin, "CONSULTANDO", getString(R.string.query))
+        main.postDelayed(timeout, 20_000L)
+        io.execute {
+            var status = "RESPOSTA_VALIDADA"
+            val result = try {
+                socket.connect()
+                val session = AncIdentity.connect(socket.inputStream, socket.outputStream)
+                Operation(socket, session).action()
+            } catch (denied: SecurityException) {
+                status = "PERMISSAO"
+                getString(R.string.permission_needed)
+            } catch (error: IOException) {
+                status = "FALHA"
+                getString(R.string.failed_read, DeviceMessages.describe(this, error))
+            } finally {
+                closeSocket(socket)
+            }
+            main.post {
+                main.removeCallbacks(timeout)
+                if (disposed || socketInUse !== socket) return@post
+                socketInUse = null
+                record(origin, status, result)
+                completed?.invoke(result)
+                updateConnection()
+            }
+        }
+    }
+
+    private fun syncConnectedDevice() {
+        val device = target ?: return
+        if (!foreground || busy) return
+        main.removeCallbacks(retrySync)
+        syncAttempts++
+        runAnc("SINCRONIZACAO", completed = {
+            if (device == target && gainBits == null && foreground && syncAttempts < 3) {
+                main.postDelayed(retrySync, 2500L * syncAttempts)
+            }
+        }) {
+            gains(session.readProfileGains(), save = false)
+            if (!cacheEnabled || device.address != prefs.getString("deviceCache", null)) {
+                return@runAnc getString(R.string.gains_read)
+            }
+            val storedGains = prefs.getString("gainCache", null)
+            val storedMode = prefs.getString("modeCache", null)
+            if (storedGains != null) {
+                val values = try {
+                    val array = JSONArray(storedGains)
+                    if (array.length() != 4) throw JSONException(getString(R.string.gains_incomplete))
+                    IntArray(4) { array.getInt(it) }
+                } catch (error: JSONException) {
+                    throw IOException(getString(R.string.invalid_gains), error)
+                }
+                session.applyProfileGains(values)
+                gains(session.readProfileGains())
+            }
+            if (storedMode != null) {
+                val saved = AncIdentity.Mode.entries.firstOrNull { it.name == storedMode }
+                    ?: throw IOException(getString(R.string.invalid_mode))
+                mode(saved)
+            }
+            getString(if (storedGains != null || storedMode != null) R.string.restored else R.string.gains_read)
+        }
+    }
+
+    private fun modeName(mode: AncIdentity.Mode?) = getString(when (mode) {
+        null -> R.string.unavailable
+        AncIdentity.Mode.NORMAL -> R.string.mode_normal
+        AncIdentity.Mode.ANC -> R.string.mode_anc
+        AncIdentity.Mode.TRANSPARENCIA -> R.string.mode_trans
+    })
+
+    private fun AncIdentity.Session.gainReport() =
+        readGains(resources.getStringArray(R.array.gain_names), getString(R.string.linear))
+
+    private fun handle(request: JSONObject) {
+        when (request.getString("action")) {
+            "connect" -> connectPressed()
+            "mode" -> {
+                val value = request.getString("value")
+                val selected = AncIdentity.Mode.entries.firstOrNull { it.name.lowercase() == value } ?: return
+                runAnc("ANC_MODO") {
+                    mode(selected)
+                    getString(R.string.mode_ok, modeName(selected))
+                }
+            }
+            "apply" -> {
+                val values = request.getJSONObject("value")
+                val anc = if (values.has("anc")) values.getDouble("anc") else null
+                val trans = if (values.has("trans")) values.getDouble("trans") else null
+                if (anc == null && trans == null) return
+                runAnc("ANC_GANHOS") {
+                    gains(session.setAbsoluteGains(anc, trans), clearDraft = true)
+                    getString(R.string.applied)
+                }
+            }
+            "reset" -> confirmRestore(false)
+            "restore" -> confirmRestore(true)
+            "ganhos" -> runAnc("ANC_GANHOS") {
+                gains(session.readProfileGains())
+                session.gainReport()
+            }
+            "info" -> checkDevice(false)
+            "exportar-anc" -> confirmDiagnostic()
+            "cache-settings" -> {
+                val enabled = request.getBoolean("value")
+                val editor = prefs.edit().putBoolean("remember", enabled)
+                if (!enabled) editor.remove("deviceCache").remove("gainCache").remove("modeCache")
+                editor.apply()
+                if (enabled) saveDeviceCache()
+            }
+            "auri" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://equalizador.kuba.audio/")))
+            "volume-set" -> if (!mediaCard.setVolume(request.getInt("value"))) publish(getString(R.string.volume_failed))
+            "prev" -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, R.string.previous_track)
+            "toggle" -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, R.string.toggle)
+            "next" -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, R.string.next_track)
+            "volume-down" -> adjustMediaVolume(AudioManager.ADJUST_LOWER)
+            "volume-up" -> adjustMediaVolume(AudioManager.ADJUST_RAISE)
+        }
+    }
+
+    private fun confirmRestore(all: Boolean) {
+        val device = target ?: return
+        if (busy) return
+        AlertDialog.Builder(this)
+            .setTitle(if (all) R.string.restore_all else R.string.restore_gains)
+            .setMessage(if (all) R.string.confirm_all else R.string.confirm_gains)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.restore) { _, _ ->
+                if (device != target) return@setPositiveButton
+                runAnc("ANC_RESTAURAR") {
+                    session.restoreGains()
+                    gains(session.readProfileGains(), clearDraft = true)
+                    if (all) {
+                        try {
+                            mode(AncIdentity.Mode.NORMAL)
+                        } catch (error: IOException) {
+                            return@runAnc getString(R.string.failed_mode, DeviceMessages.describe(this@MainActivity, error))
+                        }
+                    }
+                    getString(if (all) R.string.restored_mode else R.string.restored_gains)
+                }
+            }.show()
+    }
+
+    private fun confirmDiagnostic() {
+        val device = target ?: return
+        if (busy || pendingReport != null) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.diagnosis)
+            .setMessage(R.string.diagnosis_message)
+            .setNegativeButton(R.string.no, null)
+            .setPositiveButton(R.string.yes) { _, _ -> if (device == target) checkDevice(true) }
+            .show()
+    }
+
+    private fun checkDevice(export: Boolean) {
+        val device = target ?: return
+        if (busy || (export && pendingReport != null)) return
+        val name = bluetoothName(device) ?: "Kuba Mali 2"
+        val summary = getString(R.string.summary, name, modeName(confirmedMode))
+        evaluate("kubaDeviceDetails", JSONObject.quote(summary + "\n" + getString(R.string.checking)))
+        runAnc(if (export) "DIAGNOSTICO" else "DADOS_FONE", completed = { result ->
+            val details = summary + "\n" + result
+            evaluate("kubaDeviceDetails", JSONObject.quote(details))
+            if (export) saveReport(name, details)
+        }) {
+            val identity = session.identity
+            val family = identity.family ?: getString(R.string.unknown_chip)
+            getString(R.string.identity, identity.protocol, family) + "\n" + session.gainReport()
+        }
+    }
+
+    private fun mediaKey(code: Int, label: Int) {
+        mediaAction(label) { manager ->
+            manager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            manager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            main.postDelayed({ mediaCard.update() }, 450L)
+        }
+    }
+
+    private fun adjustMediaVolume(direction: Int) {
+        val label = if (direction == AudioManager.ADJUST_RAISE) R.string.volume_up else R.string.volume_down
+        mediaAction(label) { manager ->
+            manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+            mediaCard.update()
+        }
+    }
+
+    private fun mediaAction(label: Int, action: (AudioManager) -> Unit) {
+        val manager = audio ?: return
+        val name = getString(label)
+        try {
+            val before = audioSnapshot(manager)
+            action(manager)
+            record("ANDROID_MIDIA", "ENVIADO", getString(R.string.media_before, name, before))
+            main.postDelayed({
+                if (!disposed) record("ANDROID_MIDIA", "ESTADO_OBSERVADO",
+                    getString(R.string.media_after, name, audioSnapshot(manager)))
+            }, 600L)
+        } catch (error: RuntimeException) {
+            record("ANDROID_MIDIA", "ERRO", name + " · " + DeviceMessages.describe(this, error))
+        }
+    }
+
+    private fun audioSnapshot(manager: AudioManager): String = try {
+        val current = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val playback = getString(if (manager.isMusicActive) R.string.playing else R.string.idle)
+        val fixed = if (manager.isVolumeFixed) " · " + getString(R.string.volume_fixed) else ""
+        getString(R.string.media_status, current, max, playback) + fixed
+    } catch (error: RuntimeException) {
+        getString(R.string.unavailable)
+    }
+
+    private fun record(source: String, state: String, note: String) {
+        val event = JSONObject()
+            .put("timestampUtc", Instant.now().toString())
+            .put("elapsedRealtimeMs", SystemClock.elapsedRealtime())
+            .put("origin", source).put("status", state).put("detail", note)
+        events.addLast(event)
+        if (events.size > EVENT_LIMIT) events.removeFirst()
+        publish(note)
+    }
+
+    private fun saveReport(name: String, details: String) {
+        if (!foreground || disposed) return
+        try {
+            pendingReport = JSONObject()
+                .put("appVersion", packageManager.getPackageInfo(packageName, 0).versionName)
+                .put("platform", "Android")
+                .put("device", name)
+                .put("checkedAtUtc", Instant.now().toString())
+                .put("details", details)
+                .toString(2)
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .setType("application/json")
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_TITLE, "kuba_mali2_diagnostico.json")
+            startActivityForResult(intent, REQUEST_SAVE)
+        } catch (error: Exception) {
+            pendingReport = null
+            publish(getString(R.string.failed_prepare, DeviceMessages.describe(this, error)))
+        }
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        state.putString("pendingReport", pendingReport)
+        super.onSaveInstanceState(state)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SAVE) return
+        val report = pendingReport
+        pendingReport = null
+        if (resultCode != RESULT_OK || report == null) return
+        val destination = data?.data ?: return
+        try {
+            val stream = contentResolver.openOutputStream(destination, "wt")
+                ?: throw IOException(getString(R.string.destination_error))
+            stream.use { it.write(report.toByteArray(Charsets.UTF_8)) }
+            publish(getString(R.string.exported))
+        } catch (error: Exception) {
+            if (error !is IOException && error !is SecurityException) throw error
+            publish(getString(R.string.failed_export, DeviceMessages.describe(this, error)))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        foreground = true
+        if (pageReady) {
+            mediaCard.start()
+            updateConnection()
+            if (gainBits == null && syncAttempts < 3) syncConnectedDevice()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateConnection()
+        scheduleBatteryRefresh()
+    }
+
+    override fun onStop() {
+        foreground = false
+        main.removeCallbacks(refreshBattery)
+        main.removeCallbacks(retrySync)
+        mediaCard.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        disposed = true
+        mediaCard.stop()
+        main.removeCallbacksAndMessages(null)
+        unregisterReceiver(bluetoothReceiver)
+        a2dp?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
+        web.removeJavascriptInterface("KubaNative")
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
+        closeSocket(socketInUse)
+        io.shutdownNow()
+        super.onDestroy()
+    }
+}
