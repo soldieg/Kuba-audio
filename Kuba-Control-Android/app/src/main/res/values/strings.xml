@@ -1,0 +1,90 @@
+<resources>
+    <string name="gains_read">Ganhos atuais lidos.</string>
+    <string name="gains_incomplete">Ganhos incompletos</string>
+    <string name="invalid_gains">Cache de ganhos inválido</string>
+    <string name="invalid_mode">Cache de modo inválido</string>
+    <string name="restored">Ajustes salvos recuperados e conferidos.</string>
+    <string name="invalid_data">Dados inválidos.</string>
+    <string name="applied">Ganhos aplicados e conferidos por leitura.</string>
+    <string name="volume_failed">O Android não pôde ajustar o volume.</string>
+    <string name="previous_track">Anterior</string>
+    <string name="next_track">Próxima</string>
+    <string name="permission_needed">BLUETOOTH_CONNECT é necessária para listar e conectar</string>
+    <string name="restore_all">Restaurar tudo</string>
+    <string name="restore_gains">Restaurar ganhos originais</string>
+    <string name="confirm_all">Restaurar os ganhos originais e o modo Normal?</string>
+    <string name="confirm_gains">Restaurar os ganhos originais dos dois lados?</string>
+    <string name="cancel">Cancelar</string>
+    <string name="restore">Restaurar</string>
+    <string name="restored_mode">Ganhos originais conferidos. Modo Normal confirmado.</string>
+    <string name="restored_gains">Ganhos originais conferidos.</string>
+    <string name="diagnosis">Fazer diagnóstico?</string>
+    <string name="diagnosis_message">O app vai verificar o fone e, em seguida, abrir a opção para salvar o relatório.</string>
+    <string name="no">Não</string>
+    <string name="yes">Sim</string>
+    <string name="unavailable">indisponível</string>
+    <string name="busy">Encerre as outras sessões Bluetooth antes de consultar.</string>
+    <string name="select_device">Selecione um Mali 2 emparelhado.</string>
+    <string name="unknown_device">Identidade Bluetooth não confirmada.</string>
+    <string name="timeout_write">Operação interrompida. Releia o estado do fone se havia uma escrita em andamento.</string>
+    <string name="query">Operação ANC via RFCOMM.</string>
+    <string name="timeout">Tempo limite ao consultar o fone.</string>
+    <string name="destination_error">Não foi possível abrir o destino.</string>
+    <string name="exported">Diagnóstico exportado.</string>
+    <string name="channel">Conexão do Kuba Mali 2</string>
+    <string name="connection_title">Kuba Mali 2 conectado</string>
+    <string name="mode_normal">Normal</string>
+    <string name="mode_anc">Cancelamento</string>
+    <string name="mode_trans">Transparência</string>
+    <string name="mode_ok">Modo %1$s confirmado pelo fone.</string>
+    <string name="failed_mode">Ganhos originais conferidos. Modo Normal não confirmado: %1$s</string>
+    <string name="failed_read">Leitura ANC indisponível: %1$s</string>
+    <string name="failed_prepare">Não foi possível preparar o relatório: %1$s</string>
+    <string name="failed_export">Falha ao exportar diagnóstico: %1$s</string>
+    <string name="summary">%1$s · Bluetooth conectado\nModo confirmado: %2$s</string>
+    <string name="checking">Consultando o fone…</string>
+    <string name="identity">Protocolo ANC: %1$s\nFamília do chip: %2$s</string>
+    <string name="unknown_chip">Família desconhecida</string>
+    <string name="linear">valor linear</string>
+    <string-array name="gain_names">
+        <item>FF esquerdo</item>
+        <item>FB esquerdo</item>
+        <item>Transparência esquerda</item>
+        <item>Compensação esquerda</item>
+        <item>FF direito</item>
+        <item>FB direito</item>
+        <item>Transparência direita</item>
+        <item>Compensação direita</item>
+    </string-array>
+    <string name="anc_version_format">Formato desconhecido na resposta de versão do protocolo ANC</string>
+    <string name="anc_family_format">Formato desconhecido na resposta da família</string>
+    <string name="anc_unsupported_chip">A família retornada não tem controles ANC validados neste perfil</string>
+    <string name="anc_mode_rejected">O fone não confirmou o modo</string>
+    <string name="anc_gain_format">Formato de ganho inválido</string>
+    <string name="anc_gain_value">Valor de ganho inválido</string>
+    <string name="anc_gain_range">Ganho fora da faixa permitida</string>
+    <string name="anc_gain_pair">O par tem ganhos diferentes ou indisponíveis. Informe um valor em dB.</string>
+    <string name="anc_incomplete_profile">Perfil de ganhos incompleto</string>
+    <string name="anc_profile_range">Perfil contém ganho fora da faixa</string>
+    <string name="anc_interrupted">Conferência interrompida</string>
+    <string name="anc_filter_size">Formato de tamanho dos coeficientes inválido</string>
+    <string name="anc_header">Cabeçalho ou sequência da resposta inválidos</string>
+    <string name="anc_length">Tamanho da resposta inválido</string>
+    <string name="anc_checksum">Checksum da resposta inválido</string>
+    <string name="anc_unexpected">Tipo de resposta inesperado</string>
+    <string name="anc_unsupported_version">Protocolo ANC %1$s sem compatibilidade verificada</string>
+    <string name="anc_gain_mismatch">O fone devolveu outro valor para %1$s</string>
+    <string name="anc_rejected">Fone recusou a ação%1$s</string>
+    <string name="anc_recovered">%1$s. Valores anteriores conferidos.</string>
+    <string name="anc_partial">%1$s. Recuperação parcial. Releia os ganhos.</string>
+    <string name="media_before">%1$s · Antes · %2$s</string>
+    <string name="media_after">%1$s · Depois · %2$s</string>
+    <string name="media_status">Volume %1$d/%2$d · %3$s</string>
+    <string name="playing">Reproduzindo</string>
+    <string name="idle">Sem reprodução</string>
+    <string name="volume_up">Aumentar volume</string>
+    <string name="volume_down">Diminuir volume</string>
+    <string name="volume_fixed">Volume fixo</string>
+    <string name="toggle">Reproduzir ou pausar</string>
+    <string name="filters_loaded">Curvas lidas do fone.</string>
+</resources>

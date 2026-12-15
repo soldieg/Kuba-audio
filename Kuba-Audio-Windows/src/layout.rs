@@ -21,33 +21,39 @@ pub struct Layout {
     pub copy: Rect,
     pub height: f32,
 }
-fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {
-    Rect::from_min_size(pos2(x, y), vec2(w, h))
+fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
+    Rect::from_min_size(pos2(x, y), vec2(width, height))
 }
 impl Layout {
-    pub fn new(width: f32, connected: bool, busy: bool, body_h: f32, error_h: f32) -> Self {
+    pub fn new(
+        width: f32,
+        connected: bool,
+        busy: bool,
+        body_height: f32,
+        error_height: f32,
+    ) -> Self {
         let compact = width <= 700.0;
         let tiny = width <= 360.0;
-        let sw = (width - if compact { 32.0 } else { 48.0 }).clamp(1.0, 1160.0);
-        let sx = (width - sw) / 2.0;
-        let mut cw = match (compact, connected) {
+        let shell_width = (width - if compact { 32.0 } else { 48.0 }).clamp(1.0, 1160.0);
+        let shell_left = (width - shell_width) / 2.0;
+        let mut connection_width = match (compact, connected) {
             (false, false) => 334.89,
             (false, true) => 305.0,
             (true, false) => 276.42,
             (true, true) => 280.0,
         };
-        let mut bw = match (compact, connected) {
+        let mut button_width = match (compact, connected) {
             (false, false) => 96.69,
             (false, true) => 108.34,
             (true, false) => 78.02,
             (true, true) => 88.02,
         };
         if busy {
-            cw += 24.0;
-            bw += 24.0;
+            connection_width += 24.0;
+            button_width += 24.0;
         }
-        let stacked = compact && (width <= 500.0 || sw < 166.0 + 12.0 + cw);
-        let hh = if stacked {
+        let stacked = compact && (width <= 500.0 || shell_width < 166.0 + 12.0 + connection_width);
+        let header_height = if stacked {
             112.0
         } else if compact {
             75.0
@@ -55,60 +61,70 @@ impl Layout {
             82.0
         };
         let logo = if compact {
-            r(sx, if stacked { 12.0 } else { 22.5 }, 58.0, 25.0)
+            rect(shell_left, if stacked { 12.0 } else { 22.5 }, 58.0, 25.0)
         } else {
-            r(sx, 20.5, 64.0, 27.0)
+            rect(shell_left, 20.5, 64.0, 27.0)
         };
         let brand_rule = if compact {
-            r(sx + 68.0, logo.top() + 2.5, 1.0, 20.0)
+            rect(shell_left + 68.0, logo.top() + 2.5, 1.0, 20.0)
         } else {
-            r(sx + 77.0, 22.0, 1.0, 24.0)
+            rect(shell_left + 77.0, 22.0, 1.0, 24.0)
         };
         let brand_label = if compact {
-            r(sx + 80.0, logo.top() + 4.5, 85.81, 16.0)
+            rect(shell_left + 80.0, logo.top() + 4.5, 85.81, 16.0)
         } else {
-            r(sx + 92.0, 26.0, 94.06, 16.0)
+            rect(shell_left + 92.0, 26.0, 94.06, 16.0)
         };
         let connection = if stacked {
-            r(sx, 49.0, sw, 46.0)
+            rect(shell_left, 49.0, shell_width, 46.0)
         } else if compact {
-            r(sx + sw - cw, 12.0, cw, 46.0)
+            rect(
+                shell_left + shell_width - connection_width,
+                12.0,
+                connection_width,
+                46.0,
+            )
         } else {
-            r(sx + sw - cw, 6.0, cw, 56.0)
+            rect(
+                shell_left + shell_width - connection_width,
+                6.0,
+                connection_width,
+                56.0,
+            )
         };
-        let bp = if compact { 7.0 } else { 8.0 };
-        let bh = if compact { 34.0 } else { 42.0 };
-        let connect_button = r(
-            connection.right() - bp - bw,
-            connection.center().y - bh / 2.0,
-            bw,
-            bh,
+        let button_padding = if compact { 7.0 } else { 8.0 };
+        let button_height = if compact { 34.0 } else { 42.0 };
+        let connect_button = rect(
+            connection.right() - button_padding - button_width,
+            connection.center().y - button_height / 2.0,
+            button_width,
+            button_height,
         );
-        let ds = if compact { 7.0 } else { 8.0 };
-        let status_dot = r(
+        let dot_size = if compact { 7.0 } else { 8.0 };
+        let status_dot = rect(
             connection.left() + if compact { 11.0 } else { 14.0 },
-            connection.center().y - ds / 2.0,
-            ds,
-            ds,
+            connection.center().y - dot_size / 2.0,
+            dot_size,
+            dot_size,
         );
-        let stx = status_dot.right() + if compact { 7.0 } else { 9.0 };
-        let status_text = r(
-            stx,
+        let status_left = status_dot.right() + if compact { 7.0 } else { 9.0 };
+        let status_text = rect(
+            status_left,
             connection.top() + 3.0,
-            (connect_button.left() - 8.0 - stx).max(1.0),
+            (connect_button.left() - 8.0 - status_left).max(1.0),
             connection.height() - 6.0,
         );
-        let section_y = hh + if compact { 28.0 } else { 42.0 };
-        let py = section_y + 16.0 + if compact { 14.0 } else { 18.0 };
-        let ph = if compact { 66.0 } else { 78.0 };
-        let gap = if width <= 500.0 {
+        let section_y = header_height + if compact { 28.0 } else { 42.0 };
+        let products_top = section_y + 16.0 + if compact { 14.0 } else { 18.0 };
+        let product_height = if compact { 66.0 } else { 78.0 };
+        let product_gap = if width <= 500.0 {
             8.0
         } else if compact {
             10.0
         } else {
             12.0
         };
-        let (aw, mw): (f32, f32) = if tiny {
+        let (auri_width, mali_width): (f32, f32) = if tiny {
             (172.81, 124.39)
         } else if width <= 500.0 {
             (194.09, 140.83)
@@ -117,50 +133,88 @@ impl Layout {
         } else {
             (241.66, 176.0)
         };
-        let auri = r(sx, py, aw.min(sw), ph);
-        let mali = if aw + gap + mw <= sw {
-            r(auri.right() + gap, py, mw, ph)
+        let auri = rect(
+            shell_left,
+            products_top,
+            auri_width.min(shell_width),
+            product_height,
+        );
+        let mali = if auri_width + product_gap + mali_width <= shell_width {
+            rect(
+                auri.right() + product_gap,
+                products_top,
+                mali_width,
+                product_height,
+            )
         } else {
-            r(sx, py + ph + gap, mw.min(sw), ph)
+            rect(
+                shell_left,
+                products_top + product_height + product_gap,
+                mali_width.min(shell_width),
+                product_height,
+            )
         };
         let panel_y = mali.bottom() + if compact { 28.0 } else { 40.0 };
-        let pad = if tiny {
+        let panel_padding = if tiny {
             17.0
         } else if compact {
             21.0
         } else {
             29.0
         };
-        let inner_w = (sw - 2.0 * pad).max(1.0);
-        let photo_w = if compact { inner_w.min(260.0) } else { 310.0 };
-        let photo_h = photo_w * 1.25;
-        let copy_h = 16.0
+        let inner_width = (shell_width - 2.0 * panel_padding).max(1.0);
+        let photo_width = if compact {
+            inner_width.min(260.0)
+        } else {
+            310.0
+        };
+        let photo_height = photo_width * 1.25;
+        let details_height = 16.0
             + (if compact { 12.0 } else { 14.0 })
             + (if compact { 44.0 } else { 53.0 })
             + 12.0
-            + body_h
-            + error_h;
-        let (photo, copy, panel_h) = if compact {
-            let img = r(sx + (sw - photo_w) / 2.0, panel_y + pad, photo_w, photo_h);
-            let text = r(sx + pad, img.bottom() + 24.0, inner_w, copy_h);
-            (img, text, 2.0 * pad + photo_h + 24.0 + copy_h)
-        } else {
-            let h = photo_h.max(copy_h);
-            let img = r(sx + pad, panel_y + pad, photo_w, photo_h);
-            let text = r(
-                img.right() + 32.0,
-                panel_y + pad,
-                (inner_w - photo_w - 32.0).max(1.0),
-                copy_h,
+            + body_height
+            + error_height;
+        let (photo, copy, panel_height) = if compact {
+            let image_rect = rect(
+                shell_left + (shell_width - photo_width) / 2.0,
+                panel_y + panel_padding,
+                photo_width,
+                photo_height,
             );
-            (img, text, 2.0 * pad + h)
+            let details_rect = rect(
+                shell_left + panel_padding,
+                image_rect.bottom() + 24.0,
+                inner_width,
+                details_height,
+            );
+            (
+                image_rect,
+                details_rect,
+                2.0 * panel_padding + photo_height + 24.0 + details_height,
+            )
+        } else {
+            let height = photo_height.max(details_height);
+            let image_rect = rect(
+                shell_left + panel_padding,
+                panel_y + panel_padding,
+                photo_width,
+                photo_height,
+            );
+            let details_rect = rect(
+                image_rect.right() + 32.0,
+                panel_y + panel_padding,
+                (inner_width - photo_width - 32.0).max(1.0),
+                details_height,
+            );
+            (image_rect, details_rect, 2.0 * panel_padding + height)
         };
-        let panel = r(sx, panel_y, sw, panel_h);
+        let panel = rect(shell_left, panel_y, shell_width, panel_height);
         let height = panel.bottom() + 48.0;
         Self {
             compact,
             tiny,
-            shell: r(sx, 0.0, sw, height),
+            shell: rect(shell_left, 0.0, shell_width, height),
             logo,
             brand_rule,
             brand_label,
@@ -168,7 +222,7 @@ impl Layout {
             connect_button,
             status_dot,
             status_text,
-            header_rule_y: hh - 0.5,
+            header_rule_y: header_height - 0.5,
             section_y,
             auri,
             mali,
@@ -187,58 +241,59 @@ mod tests {
     }
     #[test]
     fn desktop_reference_geometry() {
-        let l = Layout::new(1312.0, false, false, 46.5, 0.0);
-        near(l.shell.left(), 76.0);
-        near(l.shell.width(), 1160.0);
-        near(l.auri.top(), 158.0);
-        near(l.auri.width(), 241.66);
-        near(l.mali.left(), 329.66);
-        near(l.panel.top(), 276.0);
-        near(l.panel.height(), 445.5);
-        near(l.photo.left(), 105.0);
-        near(l.photo.top(), 305.0);
-        near(l.copy.left(), 447.0);
-        near(l.copy.top(), 305.0);
-        near(l.connection.left(), 901.11);
+        let layout = Layout::new(1312.0, false, false, 46.5, 0.0);
+        near(layout.shell.left(), 76.0);
+        near(layout.shell.width(), 1160.0);
+        near(layout.auri.top(), 158.0);
+        near(layout.auri.width(), 241.66);
+        near(layout.mali.left(), 329.66);
+        near(layout.panel.top(), 276.0);
+        near(layout.panel.height(), 445.5);
+        near(layout.photo.left(), 105.0);
+        near(layout.photo.top(), 305.0);
+        near(layout.copy.left(), 447.0);
+        near(layout.copy.top(), 305.0);
+        near(layout.connection.left(), 901.11);
     }
     #[test]
     fn compact_reference_geometry() {
-        let l = Layout::new(390.0, false, false, 65.0625, 0.0);
-        near(l.auri.top(), 170.0);
-        near(l.mali.left(), 218.09);
-        near(l.panel.top(), 264.0);
-        near(l.photo.top(), 285.0);
-        near(l.copy.top(), 634.0);
-        near(l.panel.height(), 540.0625);
-        let l = Layout::new(320.0, false, false, 86.75, 0.0);
-        near(l.mali.top(), 244.0);
-        near(l.panel.top(), 338.0);
-        near(l.photo.width(), 254.0);
+        let layout = Layout::new(390.0, false, false, 65.0625, 0.0);
+        near(layout.auri.top(), 170.0);
+        near(layout.mali.left(), 218.09);
+        near(layout.panel.top(), 264.0);
+        near(layout.photo.top(), 285.0);
+        near(layout.copy.top(), 634.0);
+        near(layout.panel.height(), 540.0625);
+        let layout = Layout::new(320.0, false, false, 86.75, 0.0);
+        near(layout.mali.top(), 244.0);
+        near(layout.panel.top(), 338.0);
+        near(layout.photo.width(), 254.0);
     }
     #[test]
     fn no_horizontal_overflow() {
         for width in [
-            320., 360., 390., 500., 501., 700., 701., 900., 1248., 1312., 1920.,
+            320., 359., 360., 361., 390., 499., 500., 501., 699., 700., 701., 900., 1248., 1312.,
+            1920.,
         ] {
             for connected in [false, true] {
                 for busy in [false, true] {
-                    let l = Layout::new(width, connected, busy, 100., 32.);
+                    let layout = Layout::new(width, connected, busy, 100., 32.);
                     for rect in [
-                        l.auri,
-                        l.mali,
-                        l.panel,
-                        l.photo,
-                        l.copy,
-                        l.connection,
-                        l.connect_button,
+                        layout.auri,
+                        layout.mali,
+                        layout.panel,
+                        layout.photo,
+                        layout.copy,
+                        layout.connection,
+                        layout.connect_button,
                     ] {
                         assert!(
                             rect.left() >= -0.01 && rect.right() <= width + 0.01,
                             "{width}: {rect:?}"
                         );
                     }
-                    assert!(l.panel.contains_rect(l.photo));
-                    assert!(l.panel.contains_rect(l.copy));
+                    assert!(layout.panel.contains_rect(layout.photo));
+                    assert!(layout.panel.contains_rect(layout.copy));
                 }
             }
         }

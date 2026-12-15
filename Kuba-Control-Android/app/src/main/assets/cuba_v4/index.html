@@ -2,8 +2,9 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kuba Audio | Controles de áudio</title>
+<title>Kuba Audio</title>
 <link rel="icon" type="image/png" href="assets/kuba-k.png">
 <meta name="description" content="Controlador experimental independente para o Mali 2; não é um site oficial da Kuba.">
 <style>
@@ -34,6 +35,16 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 .mode-options .act{min-width:0;min-height:46px;padding:6px 2px;font-size:clamp(11px,3.7vw,14px);overflow-wrap:anywhere}
 .gain-limits{display:inline-flex;gap:6px}
 .gain-limits .act{min-height:42px;padding-inline:8px}
+details.audioTools{padding:12px 0;min-width:0}
+.audioTools summary{color:var(--accent);font-weight:600;cursor:pointer;padding:6px 0}
+.audioTools canvas{width:100%;height:116px;background:var(--surface);border-radius:14px;margin:8px 0}
+#musicChart,#ancChart{height:215px;touch-action:none}
+.mixRow{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0;min-width:0}
+.mixRow button,.mixRow input,.mixRow select{max-width:100%;min-height:36px;min-width:0;overflow-wrap:anywhere}
+.mixRow input,.mixRow select{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:7px;color:var(--ink);accent-color:var(--accent)}
+.mixRow input{flex:1 1 115px}
+.mixNote{font-size:13px;color:var(--muted);margin:6px 0;overflow-wrap:anywhere}
+.mixRow .gold{color:var(--accent);border-color:var(--accent)}
 </style>
 <style>
 .preview-shell{padding:0 0 42px}body.phone{max-width:420px;margin:auto}.preview-tools{display:flex;justify-content:flex-end;gap:10px;padding-top:12px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
@@ -93,7 +104,7 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 }
 
 .mali-panel .panel-media{display:grid;justify-items:center;align-content:start;gap:12px;text-align:center}
-.mali-panel .panel-image{width:min(100%,260px);aspect-ratio:1;object-position:center bottom;background:#fff;filter:brightness(1.045)}
+.mali-panel .panel-image{width:min(100%,260px);aspect-ratio:1;object-position:center;background:#fff;}
 .mode-options{display:grid;grid-template-columns:.8fr 1.15fr 1.15fr;gap:6px;width:100%}
 .mode-options .act{min-width:0;min-height:46px;padding:6px 2px;font-size:clamp(11px,3.7vw,14px);overflow-wrap:anywhere}
 .gain-limits{display:inline-flex;gap:6px}
@@ -103,152 +114,59 @@ main{padding:42px 0 48px}.section-title{margin:0 0 18px}.devices{display:flex;al
 <div class="shell preview-shell">
 
 <header class="topbar">
-<div class="brand"><img class="brand-logo" src="assets/logo.png" alt="Kuba Audio"><span class="brand-rule"></span><span class="mono-label">Controles de áudio</span></div>
-<div class="connection"><div class="status top-status"><span id="top-dot" class="dot"></span><b id="top-status">Aparelho desconectado</b></div>
-<button id="connect" type="button" class="connect">Conectar</button></div>
+<div class="brand"><img class="brand-logo" src="assets/logo.png" alt="Kuba Audio"><span class="brand-rule"></span><span class="mono-label" data-text="heading"></span></div>
+<div class="connection"><div class="status top-status"><span id="top-dot" class="dot"></span><b id="top-status" data-text="deviceOffline"></b></div>
+<button id="connect" type="button" class="connect" data-text="connect"></button></div>
 </header>
 <main>
-<p class="mono-label section-title">Seu fone</p>
+<p class="mono-label section-title" data-text="yourDevice"></p>
 <div class="devices">
-<button class="pill" type="button" data-command="auri"><img class="photo" src="assets/auri_icon.png" alt=""><span class="device-label"><img class="device-wordmark" src="assets/auri_title.png" alt="Auri"><span class="sub">Cabo USB-C com DSP</span></span></button>
+<button class="pill" type="button" data-command="auri"><img class="photo" src="assets/auri_icon.png" alt=""><span class="device-label"><img class="device-wordmark" src="assets/auri_title.png" alt="Auri"><span class="sub" data-text="cable"></span></span></button>
 <button class="pill selected" type="button" aria-label="Kuba Mali 2" aria-pressed="true"><img class="photo" src="assets/mali_icon.png" alt=""><span class="device-label"><img class="device-wordmark" src="assets/mali_title.png" alt="Mali 2"><span class="sub">Bluetooth</span></span></button>
 </div>
 <div class="panel mali-panel">
-<div class="panel-media"><img id="hero" class="panel-image" src="assets/mali2-closed.png" alt="Estojo fechado do Mali 2">
+<div class="panel-media"><img id="hero" class="panel-image" src="assets/mali2-closed.png" data-alt="closed">
 <h1 class="device-name">Kuba Mali 2</h1>
 </div>
 <div class="panel-copy">
-<div class="device-info"><span>Bateria geral <b id="battery">—</b></span><span>Modo <b class="mode-state" id="mode">Não conectado</b></span></div>
+<div class="device-info"><span><span data-text="battery"></span> <b id="battery">—</b></span><span><span data-text="mode"></span> <b class="mode-state" id="mode" data-text="notConnected"></b></span></div>
 <div class="controls">
-<section><div class="compact-row mode-heading"><h3 class="mono-label">Modos de áudio</h3><label class="cache-toggle" title="Guarda o modo e os ganhos confirmados"><input id="remember-settings" type="checkbox">Lembrar ajustes</label></div><div class="mode-options"><button class="act" data-mode="normal" type="button">Normal</button><button class="act" data-mode="anc" type="button">Cancelamento</button><button class="act" data-mode="transparencia" type="button">Transparente</button></div></section>
-<section><h3 class="mono-label">Ganho dos tipos de áudio</h3>
-<div class="gain-row" data-kind="anc"><span class="gain-label">Ganho ANC</span><button class="act step" type="button" data-step="-1" aria-label="Diminuir ganho ANC">−</button><input aria-label="Ganho ANC em decibéis" inputmode="decimal" readonly placeholder="—"><button class="act step" type="button" data-step="1" aria-label="Aumentar ganho ANC">+</button><span>dB</span></div>
-<div class="gain-row" data-kind="trans"><span class="gain-label">Ganho de transparência</span><button class="act step" type="button" data-step="-1" aria-label="Diminuir ganho de transparência">−</button><input aria-label="Ganho de transparência em decibéis" inputmode="decimal" readonly placeholder="—"><button class="act step" type="button" data-step="1" aria-label="Aumentar ganho de transparência">+</button><span>dB</span><span class="gain-limits"><button class="act" type="button" data-limit="-30" aria-label="Ganho mínimo de transparência, menos 30 dB">Mín.</button><button class="act" type="button" data-limit="0" aria-label="Ganho máximo de transparência, zero dB">Máx.</button></span></div>
-<div class="compact-row" style="margin-top:9px"><button id="apply" class="act primary" type="button">Aplicar ganho</button><button id="reset" class="act" type="button">Restaurar ganhos</button></div>
+<section><div class="compact-row mode-heading"><h3 class="mono-label" data-text="modes"></h3><label class="cache-toggle" data-hint="rememberHint"><input id="remember-settings" type="checkbox"><span data-text="remember"></span></label></div><div class="mode-options" data-modes></div></section>
+<section><h3 class="mono-label" data-text="gains"></h3>
+<div data-gains></div>
+<div class="compact-row" style="margin-top:9px"><button id="apply" class="act primary" type="button" data-text="apply"></button><button id="reset" class="act" type="button" data-text="restore"></button></div>
 </section>
+<details class="audioTools" id="ancBank"></details>
+<details class="audioTools" id="gainBank"></details>
+<details class="audioTools" id="equalizer"></details>
+<section class="audioTools" id="micTest"></section>
 <section aria-labelledby="midia">
-<h3 class="mono-label" id="midia">Mídia</h3>
+<h3 class="mono-label" id="midia" data-text="media"></h3>
 <div class="media-card">
   <div class="media-track">
-    <div class="media-track-copy"><strong class="media-track-title">Mídia do celular</strong><span class="media-track-subtitle" id="media-status">Aguardando reprodução</span></div>
+    <div class="media-track-copy"><strong class="media-track-title" data-text="phoneMedia"></strong><span class="media-track-subtitle" id="media-status" data-text="idle"></span></div>
   </div>
   <div class="media-transport">
-    <button class="act media-button" data-command="prev" type="button" aria-label="Faixa anterior" title="Faixa anterior"><span class="transport-icon skip previous" aria-hidden="true"></span></button>
-    <button class="act media-button media-play" id="media-play" data-command="toggle" type="button" aria-label="Reproduzir ou pausar" title="Reproduzir ou pausar"><span id="play-icon" class="transport-icon play" aria-hidden="true"></span></button>
-    <button class="act media-button" data-command="next" type="button" aria-label="Próxima faixa" title="Próxima faixa"><span class="transport-icon skip" aria-hidden="true"></span></button>
+    <button class="act media-button" data-command="prev" type="button" data-label="previous" data-hint="previous"><span class="transport-icon skip previous" aria-hidden="true"></span></button>
+    <button class="act media-button media-play" id="media-play" data-command="toggle" type="button" data-label="toggle" data-hint="toggle"><span id="play-icon" class="transport-icon play" aria-hidden="true"></span></button>
+    <button class="act media-button" data-command="next" type="button" data-label="next" data-hint="next"><span class="transport-icon skip" aria-hidden="true"></span></button>
   </div>
-  <div class="media-volume-heading"><label for="media-volume">Volume do celular</label><output id="volume-level" for="media-volume">—</output></div>
-  <div class="media-volume"><button class="act" data-command="volume-down" type="button" aria-label="Diminuir volume">−</button><input id="media-volume" type="range" min="0" max="100" value="0" disabled><button class="act" data-command="volume-up" type="button" aria-label="Aumentar volume">+</button></div>
+  <div class="media-volume-heading"><label for="media-volume" data-text="volume"></label><output id="volume-level" for="media-volume">—</output></div>
+  <div class="media-volume"><button class="act" data-command="volume-down" type="button" data-label="down">−</button><input id="media-volume" type="range" min="0" max="100" value="0" disabled><button class="act" data-command="volume-up" type="button" data-label="up">+</button></div>
 </div>
 </section>
 <section aria-labelledby="diagnostico">
-<h3 class="mono-label" id="diagnostico">Fone e diagnóstico</h3>
-<div class="compact-row"><button class="act" data-command="ganhos" type="button">Ler ganhos ANC</button><button class="act" data-command="info" type="button">Dados do fone</button><button class="act" data-command="exportar-anc" type="button">Exportar diagnóstico</button></div>
+<h3 class="mono-label" id="diagnostico" data-text="diagnostic"></h3>
+<div class="compact-row"><button class="act" data-command="ganhos" type="button" data-text="read"></button><button class="act" data-command="info" type="button" data-text="info"></button><button class="act" data-command="exportar-anc" type="button" data-text="export"></button></div>
 <div id="device-result" class="device-result" role="status" hidden></div>
 </section>
-<section><button class="act" id="restore-all" type="button">Restaurar tudo</button></section>
+<section><button class="act" id="restore-all" type="button" data-text="restoreAll"></button></section>
 <p class="message" id="message" role="status"></p>
 </div></div></div></main>
 </div>
-<script>
-'use strict';
-const el=id=>document.getElementById(id);
-const state={connected:false,controlsReady:false,bluetoothEnabled:true,battery:null,mode:null,gains:{anc:null,trans:null}};
-const labels={normal:'Normal',anc:'Cancelamento',transparencia:'Transparente'};
-let staged={};let busy=false;
-const rows=[...document.querySelectorAll('.gain-row')];
-const controls=[...document.querySelectorAll('[data-mode],.gain-row input,.step,[data-limit],#reset,[aria-labelledby=diagnostico] [data-command]')];
-const hardware=new Set(['ganhos','info','exportar-anc']);
-const mediaVolume=el('media-volume');
-mediaVolume.oninput=()=>{el('volume-level').textContent=mediaVolume.value+'%';};
-mediaVolume.onchange=()=>dispatch('volume-set',mediaVolume.valueAsNumber);
-window.kubaMedia=media=>{
- el('media-status').textContent=media.playing?'Reproduzindo':'Aguardando reprodução';
- const label=media.playing===true?'Pausar':media.playing===false?'Reproduzir':'Reproduzir ou pausar';
- el('media-play').setAttribute('aria-label',label);
- el('media-play').title=label;
- el('play-icon').className='transport-icon '+(media.playing===true?'pause':'play');
- if(Number.isFinite(media.volume)){
-   mediaVolume.value=media.volume;
-   mediaVolume.oninput();
-   mediaVolume.disabled=Boolean(media.fixed);
- }
-};
-window.kubaDeviceDetails=value=>{
- const result=el('device-result');
- result.textContent=value||'';
- result.hidden=!value;
-};
-const remember=el('remember-settings');
-window.kubaRemember=checked=>{remember.checked=checked;};
-remember.onchange=()=>dispatch('cache-settings',remember.checked);
-const hero=el('hero');
-let heroConnected=false;
-let connectionPlayback=0;
-function updateConnectionArt(){
- if(heroConnected===state.connected)return;
- heroConnected=state.connected;
- hero.alt=heroConnected?'Fones Mali 2 fora do estojo':'Estojo fechado do Mali 2';
- hero.onerror=()=>{
-   hero.onerror=null;
-   hero.src=heroConnected?'assets/mali2-connected.png':'assets/mali2-closed.png';
- };
- const animation=heroConnected?'mali2-connection.gif':'mali2-disconnection.gif';
- hero.src='assets/'+animation+'?connection='+(++connectionPlayback);
-}
-function refresh(){
- remember.disabled=busy;
- el('restore-all').disabled=busy||!state.controlsReady;
- el('connect').textContent=state.connected?(state.controlsReady?'Conectado':busy?'Lendo…':'Sincronizar'):'Conectar';
- el('connect').disabled=busy||state.controlsReady;
- el('top-status').textContent=!state.bluetoothEnabled?'Bluetooth desligado':!state.connected?'Aparelho desconectado':
-   state.controlsReady?'Kuba Mali 2 conectado':busy?'Lendo dados do Kuba Mali 2…':'Kuba Mali 2 conectado ao Android';
- el('top-dot').style.background=state.connected?'var(--success)':'#be7869';
- updateConnectionArt();
- el('battery').textContent=state.battery==null?'—':state.battery+'%';
- el('mode').textContent=state.connected?(labels[state.mode]||'Não confirmado'):'Não conectado';
- for(const control of controls){
-   control.disabled=busy||(!state.controlsReady&&(control.matches('[data-mode],.gain-row input,.step,[data-limit],#reset')||hardware.has(control.dataset.command)));
-   if(control.dataset.mode)control.setAttribute('aria-pressed',String(control.dataset.mode===state.mode));
- }
- for(const row of rows){const input=row.querySelector('input');const value=staged[row.dataset.kind]??state.gains[row.dataset.kind];
-   if(document.activeElement!==input||input.readOnly)input.value=value==null?'':Number(value).toFixed(2).replace('.',',');
- }
- el('apply').disabled=busy||!state.controlsReady||Object.keys(staged).length===0;
-}
-function message(value){el('message').textContent=value;}
-function stage(row,value){
- const kind=row.dataset.kind;
- if(!Number.isFinite(value)||value< -30||value>(kind==='anc'?3:0)){message('Informe um ganho válido para '+(kind==='anc'?'ANC (−30 a +3 dB).':'transparência (−30 a 0 dB).'));refresh();return;}
- staged[kind]=Math.round(value*100)/100;message('Ganho preparado. Clique em Aplicar ganho para confirmar.');refresh();
-}
-function dispatch(action,value){window.KubaNative.send(JSON.stringify({action,value}));}
-window.kubaUpdate=update=>{
- if(update.connected===false){staged={};window.kubaDeviceDetails('');}
- if(update.clearDraft)staged={};
- if(update.message!==undefined)message(update.message);
- if(update.busy!==undefined)busy=update.busy;
- Object.assign(state,update);
- refresh();
-};
-el('connect').onclick=()=>dispatch('connect');
-el('apply').onclick=()=>dispatch('apply',{...staged});
-el('reset').onclick=()=>{dispatch('reset');};
-el('restore-all').onclick=()=>{dispatch('restore');};
-for(const button of document.querySelectorAll('[data-command]'))button.onclick=()=>dispatch(button.dataset.command);
-for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>dispatch('mode',button.dataset.mode);
-for(const row of rows){
- const input=row.querySelector('input');const kind=row.dataset.kind;
- input.onclick=()=>{input.readOnly=false;input.select();};
- input.onkeydown=e=>{if(e.key==='Enter')input.blur();if(e.key==='Escape'){input.readOnly=true;refresh();input.blur();}};
- input.onblur=()=>{if(!input.readOnly){input.readOnly=true;if(input.value.trim())stage(row,Number(input.value.replace(',','.')));else refresh();}};
- for(const button of row.querySelectorAll('[data-limit]'))button.onclick=()=>stage(row,Number(button.dataset.limit));
- for(const button of row.querySelectorAll('.step'))button.onclick=()=>{
-    const current=staged[kind]??state.gains[kind];
-    if(current==null){message('Use “Ler ganhos ANC” antes de ajustar.');return;}
-    stage(row,Math.max(-30,Math.min(kind==='anc'?3:0,current+Number(button.dataset.step))));
- };
-}
-refresh();
-</script>
+<script src="../pt.js"></script>
+  <script src="../en.js"></script>
+  <script src="../audio-ui.js"></script>
+  <script src="controls.js"></script>
+  <script src="studio.js"></script>
 </body></html>

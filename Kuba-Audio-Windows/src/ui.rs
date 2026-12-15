@@ -1,16 +1,11 @@
 //! Native immediate-mode rendering. Each shape is an independent native GUI element.
 //! There is no web view, HTML, JavaScript, browser menu, or browser runtime.
-use std::{
-    io::Cursor,
-    time::{Duration, Instant},
-};
-
+use crate::locale;
 use crate::{bluetooth::Command, kuba_profile::Mode, layout::Layout, View};
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontData, FontDefinitions, FontFamily, FontId, Id, Painter,
     Rect, Response, Sense, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType,
 };
-use image::{codecs::gif::GifDecoder, AnimationDecoder};
 
 const BG: Color32 = Color32::from_rgb(16, 14, 12);
 const SURFACE: Color32 = Color32::from_rgb(23, 21, 15);
@@ -36,14 +31,27 @@ pub struct Art {
     mali_photo: TextureHandle,
     auri_title: TextureHandle,
     mali_title: TextureHandle,
-    product: TextureHandle,
-    frames: Vec<(Duration, egui::ColorImage)>,
-    shown: usize,
+    closed: TextureHandle,
+    pairing: TextureHandle,
+    earbuds: TextureHandle,
 }
 fn texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
     let image = image::load_from_memory(bytes)
         .expect("valid embedded PNG")
         .into_rgba8();
+    // Prefilter the static thumbnails at high DPI. Leave the main animation alone.
+    let image =
+        if matches!(name, "auri_icon" | "mali_icon") && image.width().max(image.height()) > 256 {
+            let scale = 256.0 / image.width().max(image.height()) as f32;
+            image::imageops::resize(
+                &image,
+                (image.width() as f32 * scale).round() as u32,
+                (image.height() as f32 * scale).round() as u32,
+                image::imageops::FilterType::Lanczos3,
+            )
+        } else {
+            image
+        };
     let size = [image.width() as usize, image.height() as usize];
     ctx.load_texture(
         name,
@@ -62,53 +70,25 @@ impl Art {
                 )
             };
         }
-        let decoder = GifDecoder::new(Cursor::new(include_bytes!(
-            "../assets/mali2-connection.gif"
-        )))
-        .expect("GIF de conexão válido");
-        let mut end = Duration::ZERO;
-        let frames: Vec<_> = decoder
-            .into_frames()
-            .map(|frame| {
-                let frame = frame.expect("quadro do GIF de conexão válido");
-                end += Duration::from(frame.delay());
-                let pixels = frame.into_buffer();
-                (
-                    end,
-                    egui::ColorImage::from_rgba_unmultiplied(
-                        [pixels.width() as usize, pixels.height() as usize],
-                        pixels.as_raw(),
-                    ),
-                )
-            })
-            .collect();
-        let product = ctx.load_texture("mali2", frames[0].1.clone(), TextureOptions::LINEAR);
         Self {
             logo: t!("logo"),
             auri_photo: t!("auri_icon"),
             mali_photo: t!("mali_icon"),
             auri_title: t!("auri_title"),
             mali_title: t!("mali_title"),
-            product,
-            frames,
-            shown: 0,
+            closed: t!("mali2-closed"),
+            pairing: t!("mali2-pairing"),
+            earbuds: t!("mali2-connected"),
         }
     }
 
-    pub fn update_product(&mut self, ctx: &egui::Context, connected_at: Option<Instant>) {
-        let elapsed = connected_at.map(|connected| connected.elapsed());
-        let index = elapsed.map_or(0, |elapsed| {
-            self.frames
-                .partition_point(|(end, _)| *end <= elapsed)
-                .min(self.frames.len() - 1)
-        });
-        if self.shown != index {
-            self.product
-                .set(self.frames[index].1.clone(), TextureOptions::LINEAR);
-            self.shown = index;
-        }
-        if let Some(elapsed) = elapsed.filter(|_| index + 1 < self.frames.len()) {
-            ctx.request_repaint_after(self.frames[index].0.saturating_sub(elapsed));
+    fn product(&self, view: &View) -> &TextureHandle {
+        if view.connected {
+            &self.earbuds
+        } else if view.connecting {
+            &self.pairing
+        } else {
+            &self.closed
         }
     }
 }
@@ -153,7 +133,7 @@ pub fn configure_fonts(ctx: &egui::Context) {
             {
                 fonts
                     .font_data
-                    .insert(name.into(), FontData::from_owned(data).into());
+                    .insert(name.into(), FontData::from_owned(data));
                 family.insert(0, name.into());
             }
         }
@@ -275,9 +255,9 @@ fn focus(p: &Painter, r: &Response, radius: f32) {
 fn pill(ui: &Ui, p: &Painter, art: &Art, layout: &Layout, r: Rect, mali: bool) -> bool {
     let id = if mali { "mali" } else { "auri" };
     let label = if mali {
-        "Mali 2 — Bluetooth (selecionado)"
+        locale::strings().selected
     } else {
-        "Auri — Cabo USB-C com DSP — abrir site oficial"
+        locale::strings().auri_hint
     };
     let response = hit(ui, r, id, label, true);
     let radius = r.height() / 2.0;
@@ -359,7 +339,7 @@ fn pill(ui: &Ui, p: &Painter, art: &Art, layout: &Layout, r: Rect, mali: bool) -
         if mali {
             "Bluetooth"
         } else {
-            "Cabo USB-C com DSP"
+            locale::strings().cable
         },
         FontId::proportional(if layout.tiny {
             10.0
@@ -376,6 +356,9 @@ fn pill(ui: &Ui, p: &Painter, art: &Art, layout: &Layout, r: Rect, mali: bool) -
 
 #[derive(Default)]
 pub struct Controls {
+    pub studio: crate::studio::Studio,
+    recorder: crate::record::Recorder,
+    audio: Option<crate::levels::Panel>,
     draft: [Option<String>; 2],
     editing: Option<usize>,
     focus_value: bool,
@@ -387,6 +370,12 @@ pub struct Controls {
 }
 
 impl Controls {
+    pub fn preview_audio(&mut self) {
+        self.audio = Some(crate::levels::Panel::preview());
+    }
+    pub fn start_audio(&mut self, ctx: &egui::Context) {
+        self.audio = Some(crate::levels::Panel::start(ctx));
+    }
     pub fn advanced_preview() -> Self {
         Self {
             initial_scroll: Some(900.),
@@ -403,19 +392,19 @@ pub fn controls_height(compact: bool) -> f32 {
     }
 }
 
-fn control_button(label: &str, selected: bool) -> egui::Button<'_> {
+pub(crate) fn control_button(label: &str, selected: bool) -> egui::Button<'_> {
     egui::Button::new(label)
         .wrap_mode(egui::TextWrapMode::Extend)
         .min_size(vec2(36., 34.))
         .fill(CONNECT_BG)
-        .rounding(8.0)
+        .rounding(17.0)
         .stroke(egui::Stroke::new(
             1.0_f32,
             if selected { ACCENT } else { BORDER },
         ))
 }
 
-fn pill_button(ui: &mut Ui, label: &str, selected: bool) -> Response {
+pub(crate) fn pill_button(ui: &mut Ui, label: &str, selected: bool) -> Response {
     ui.add(control_button(label, selected))
 }
 
@@ -431,7 +420,7 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         ui.label(
-            egui::RichText::new("MODOS DE ÁUDIO")
+            egui::RichText::new(locale::strings().modes)
                 .monospace()
                 .color(MUTED),
         );
@@ -439,9 +428,9 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
         if ui
             .add_enabled(
                 !view.busy,
-                egui::Checkbox::new(&mut cache, "Lembrar ajustes"),
+                egui::Checkbox::new(&mut cache, locale::strings().remember),
             )
-            .on_hover_text("Guarda o modo e os ganhos confirmados.")
+            .on_hover_text(locale::strings().remember_hint)
             .changed()
         {
             *action = Action::Send(Command::Cache(cache));
@@ -450,9 +439,9 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
     ui.add_enabled_ui(available, |ui| {
         ui.horizontal_wrapped(|ui| {
             for (mode, label) in [
-                (Mode::Normal, "Normal"),
-                (Mode::Anc, "Cancelamento"),
-                (Mode::Transparency, "Transparente"),
+                (Mode::Normal, locale::strings().normal),
+                (Mode::Anc, locale::strings().anc),
+                (Mode::Transparency, locale::strings().trans),
             ] {
                 if pill_button(ui, label, view.mode == Some(mode)).clicked() {
                     *action = Action::Send(Command::Mode(mode));
@@ -462,18 +451,22 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
     });
     ui.separator();
     ui.label(
-        egui::RichText::new("GANHO DOS TIPOS DE ÁUDIO")
+        egui::RichText::new(locale::strings().gains)
             .monospace()
             .color(MUTED),
     );
     ui.add_enabled_ui(available, |ui| {
-        for (i, label) in ["Ganho ANC", "Ganho transparência"].into_iter().enumerate() {
+        for (i, label) in [locale::strings().gain_anc, locale::strings().gain_trans]
+            .into_iter()
+            .enumerate()
+        {
             ui.horizontal_wrapped(|ui| {
                 ui.add_sized(
                     [152., 34.],
                     egui::Label::new(label).wrap_mode(egui::TextWrapMode::Extend),
                 );
-                let current = view.gains[i].map(|value| format!("{value:.2}").replace('.', ","));
+                let current = view.gains[i]
+                    .map(|value| format!("{value:.2}").replace('.', locale::decimal()));
                 let max = if i == 0 { 3.0 } else { 0.0 };
                 let parsed = |value: Option<&str>| {
                     value.and_then(|value| value.trim().replace(',', ".").parse::<f64>().ok())
@@ -483,12 +476,13 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                     .or_else(|| current.clone())
                     .unwrap_or_else(|| "—".into());
                 if pill_button(ui, "−", false)
-                    .on_hover_text("Diminuir 1 dB sem aplicar")
+                    .on_hover_text(locale::strings().decrease)
                     .clicked()
                 {
                     if let Some(value) = parsed(Some(visible.as_str())) {
                         state.draft[i] = Some(
-                            format!("{:.2}", (value - 1.0).clamp(-30.0, max)).replace('.', ","),
+                            format!("{:.2}", (value - 1.0).clamp(-30.0, max))
+                                .replace('.', locale::decimal()),
                         );
                     }
                 }
@@ -510,7 +504,7 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                 } else {
                     let label = format!("{visible} dB");
                     if pill_button(ui, &label, state.draft[i].is_some())
-                        .on_hover_text("Editar o valor em linha")
+                        .on_hover_text(locale::strings().edit)
                         .clicked()
                     {
                         state.editing = Some(i);
@@ -518,13 +512,14 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                     }
                 }
                 if pill_button(ui, "+", false)
-                    .on_hover_text("Aumentar 1 dB sem aplicar")
+                    .on_hover_text(locale::strings().increase)
                     .clicked()
                 {
                     let value = state.draft[i].as_deref().or(current.as_deref());
                     if let Some(value) = parsed(value) {
                         state.draft[i] = Some(
-                            format!("{:.2}", (value + 1.0).clamp(-30.0, max)).replace('.', ","),
+                            format!("{:.2}", (value + 1.0).clamp(-30.0, max))
+                                .replace('.', locale::decimal()),
                         );
                     }
                 }
@@ -532,7 +527,7 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
         }
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(state.draft.iter().any(Option::is_some), |ui| {
-                if pill_button(ui, "Aplicar ganho", true).clicked() {
+                if pill_button(ui, locale::strings().apply, true).clicked() {
                     let mut values = [None; 2];
                     state.validation.clear();
                     for (i, draft) in state.draft.iter().enumerate() {
@@ -542,7 +537,8 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                             if let Some(value) = value.filter(|v| (-30.0..=cap).contains(v)) {
                                 values[i] = Some(value);
                             } else {
-                                state.validation = format!("Informe um ganho de −30 a {cap} dB.");
+                                state.validation =
+                                    format!("{} {cap} dB.", locale::strings().gain_range);
                                 return;
                             }
                         }
@@ -551,36 +547,152 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                     *action = Action::Send(Command::Apply(values));
                 }
             });
-            if pill_button(ui, "Restaurar ganhos", false).clicked() {
+            if pill_button(ui, locale::strings().restore, false).clicked() {
                 state.confirm = Some(Command::RestoreGains);
+            }
+            if pill_button(ui, locale::strings().curves, false).clicked() {
+                *action = Action::Send(Command::Advanced("curvas-anc"));
             }
         });
     });
     ui.separator();
+    ui.add_enabled_ui(available, |ui| {
+        state.studio.profiles(ui, view, &mut state.draft)
+    });
+    if pill_button(
+        ui,
+        mali2_inspector::language::text(
+            "Equalizador musical  ·  10 bandas",
+            "Music EQ  ·  10 bands",
+        ),
+        true,
+    )
+    .clicked()
+    {
+        state.studio.open = true;
+    }
+    if let Some(panel) = state.audio.as_mut() {
+        ui.label(
+            egui::RichText::new(mali2_inspector::language::text("MICROFONE", "MICROPHONE"))
+                .monospace()
+                .color(MUTED),
+        );
+        egui::Frame::none()
+            .fill(BG)
+            .rounding(16.)
+            .inner_margin(14.)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing = vec2(10., 8.);
+                panel.microphone(ui);
+                ui.separator();
+                state.recorder.show(ui);
+            });
+    }
     for (group, buttons) in [
         (
-            "FONE E DIAGNÓSTICO",
+            locale::strings().media,
             &[
-                ("Ler ganhos ANC", "ganhos", true),
-                ("Dados do fone", "info", true),
-                ("Curvas ANC do fone", "curvas-anc", true),
-                ("Atualizar bateria", "battery", true),
-                ("Exportar ANC", "exportar-anc", true),
-            ][..],
-        ),
-        (
-            "MÍDIA E VOLUME",
-            &[
-                ("Faixa atual", "media", false),
-                ("Anterior", "prev", false),
+                (locale::strings().track, "media", false),
+                (locale::strings().previous, "prev", false),
                 ("Play/Pause", "toggle", false),
-                ("Próxima", "next", false),
+                (locale::strings().next, "next", false),
                 ("Volume −", "volume-down", false),
                 ("Volume +", "volume-up", false),
             ][..],
         ),
+        (
+            locale::strings().diagnostic,
+            &[
+                (locale::strings().read, "ganhos", true),
+                (locale::strings().info, "info", true),
+                (locale::strings().refresh, "battery", true),
+                (locale::strings().export, "exportar-anc", true),
+            ][..],
+        ),
     ] {
         ui.label(egui::RichText::new(group).monospace().color(MUTED));
+        if group == locale::strings().media {
+            if let Some(panel) = state.audio.as_mut() {
+                egui::Frame::none()
+                    .fill(BG)
+                    .rounding(16.)
+                    .inner_margin(14.)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing = vec2(10., 8.);
+                        ui.horizontal_wrapped(|ui| {
+                            for (id, tip) in [
+                                ("prev", locale::strings().previous),
+                                ("toggle", "Play / Pause"),
+                                ("next", locale::strings().next),
+                            ] {
+                                let (r, hit) =
+                                    ui.allocate_exact_size(vec2(40., 40.), Sense::click());
+                                let c = r.center();
+                                let p = ui.painter();
+                                let primary = id == "toggle";
+                                p.circle_filled(
+                                    c,
+                                    19.,
+                                    if primary {
+                                        ACCENT
+                                    } else if hit.hovered() {
+                                        BORDER
+                                    } else {
+                                        CONNECT_BG
+                                    },
+                                );
+                                let color = if primary { BG } else { INK };
+                                if primary && panel.playing() {
+                                    for x in [-4., 4.] {
+                                        p.rect_filled(
+                                            Rect::from_center_size(c + vec2(x, 0.), vec2(4., 14.)),
+                                            1.,
+                                            color,
+                                        );
+                                    }
+                                } else {
+                                    let d = if id == "prev" { -1. } else { 1. };
+                                    let a = c + vec2(if primary { 2. } else { -d }, 0.);
+                                    p.add(egui::Shape::convex_polygon(
+                                        vec![
+                                            a + vec2(-5. * d, -7.),
+                                            a + vec2(6. * d, 0.),
+                                            a + vec2(-5. * d, 7.),
+                                        ],
+                                        color,
+                                        egui::Stroke::NONE,
+                                    ));
+                                    if !primary {
+                                        p.rect_filled(
+                                            Rect::from_center_size(
+                                                c + vec2(7. * d, 0.),
+                                                vec2(2., 14.),
+                                            ),
+                                            1.,
+                                            color,
+                                        );
+                                    }
+                                }
+                                hit.widget_info(|| {
+                                    WidgetInfo::labeled(WidgetType::Button, !view.busy, tip)
+                                });
+                                if hit.on_hover_text(tip).clicked() && !view.busy {
+                                    *action = Action::Send(Command::Advanced(id));
+                                }
+                            }
+                            if pill_button(ui, locale::strings().track, false).clicked()
+                                && !view.busy
+                            {
+                                *action = Action::Send(Command::Advanced("media"));
+                            }
+                        });
+                        panel.show(ui);
+                    });
+                continue;
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             for &(name, id, needs_device) in buttons {
                 if ui
@@ -597,7 +709,10 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
     }
     ui.separator();
     if ui
-        .add_enabled(available, control_button("Restaurar tudo", false))
+        .add_enabled(
+            available,
+            control_button(locale::strings().restore_all, false),
+        )
         .clicked()
     {
         state.confirm = Some(Command::RestoreAll);
@@ -605,18 +720,18 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
     if let Some(command) = state.confirm {
         ui.horizontal_wrapped(|ui| {
             ui.label(if matches!(command, Command::RestoreAll) {
-                "Restaurar modo Normal e os ganhos originais?"
+                locale::strings().restore_all_ask
             } else {
-                "Restaurar os ganhos originais?"
+                locale::strings().restore_ask
             });
             if ui
-                .add_enabled(available, control_button("Confirmar", true))
+                .add_enabled(available, control_button(locale::strings().confirm, true))
                 .clicked()
             {
                 *action = Action::Send(command);
                 state.confirm = None;
             }
-            if pill_button(ui, "Cancelar", false).clicked() {
+            if pill_button(ui, locale::strings().cancel, false).clicked() {
                 state.confirm = None;
             }
         });
@@ -671,7 +786,7 @@ pub fn show(
                     p,
                     px(layout.brand_label.left()),
                     py(layout.brand_label.center().y),
-                    "CONTROLES DE ÁUDIO",
+                    locale::strings().heading,
                     if compact { 11.0 } else { 12.0 },
                     if compact { 1.2 } else { 1.35 },
                 );
@@ -691,30 +806,40 @@ pub fn show(
                     status.left(),
                     status.center().y,
                     if view.busy {
-                        "Aguarde..."
+                        locale::strings().wait
                     } else if view.connected {
-                        "Bluetooth conectado"
+                        locale::strings().online
                     } else {
-                        "Bluetooth desconectado"
+                        locale::strings().offline
                     },
                     FontId::monospace(if compact { 11.0 } else { 13.0 }),
                     if view.connected { INK } else { MUTED },
                 );
                 let button = rr(layout.connect_button);
                 let button_label = if view.busy {
-                    "Conectando…"
+                    locale::strings().connecting
                 } else if view.connected {
-                    "Conectado"
+                    locale::strings().connected
                 } else {
-                    "Conectar"
+                    locale::strings().connect
                 };
-                let enabled = !view.busy && !stopped && !view.connected;
-                let response = hit(ui, button, "connect", "Conectar Mali 2", enabled);
+                let enabled = !view.busy && !stopped;
+                let response = hit(
+                    ui,
+                    button,
+                    "connect",
+                    if view.connected {
+                        mali2_inspector::language::text("Desconectar o Mali 2", "Disconnect Mali 2")
+                    } else {
+                        locale::strings().connect_hint
+                    },
+                    enabled,
+                );
                 box_round(
                     p,
                     button,
-                    8.0,
-                    CONNECT_BG,
+                    button.height() / 2.,
+                    if view.connected { CONNECT_BG } else { ACCENT },
                     if response.hovered() && enabled {
                         SELECTED
                     } else if view.connected {
@@ -726,13 +851,27 @@ pub fn show(
                 p.text(
                     button.center(),
                     Align2::CENTER_CENTER,
-                    button_label,
-                    FontId::new(if compact { 12.0 } else { 14.0 }, bold_family()),
-                    if enabled { INK } else { MUTED },
+                    if response.hovered() && view.connected && enabled {
+                        mali2_inspector::language::text("Desconectar", "Disconnect")
+                    } else {
+                        button_label
+                    },
+                    FontId::new(if compact { 11.0 } else { 14.0 }, bold_family()),
+                    if !view.connected {
+                        BG
+                    } else if enabled {
+                        INK
+                    } else {
+                        MUTED
+                    },
                 );
-                focus(p, &response, 8.0);
+                focus(p, &response, button.height() / 2.);
                 if enabled && response.clicked() {
-                    action = Action::Send(Command::Connect);
+                    action = Action::Send(if view.connected {
+                        Command::Disconnect
+                    } else {
+                        Command::Connect
+                    });
                 }
                 p.line_segment(
                     [
@@ -745,7 +884,7 @@ pub fn show(
                     p,
                     px(layout.shell.left()),
                     py(layout.section_y + 8.0),
-                    "SEU FONE",
+                    locale::strings().your_device,
                     12.0,
                     1.35,
                 );
@@ -757,11 +896,11 @@ pub fn show(
                 let panel = rr(layout.panel);
                 box_round(p, panel, if compact { 18.0 } else { 20.0 }, SURFACE, BORDER);
                 let photo = rr(layout.photo);
-                let width = photo.width().min(photo.height() * 0.75);
+                let width = photo.width().min(photo.height());
                 p.image(
-                    art.product.id(),
-                    Rect::from_center_size(photo.center(), vec2(width, width / 0.75)),
-                    Rect::from_min_max(pos2(0.105, 0.21), pos2(0.895, 1.0)),
+                    art.product(view).id(),
+                    Rect::from_center_size(photo.center(), vec2(width, width)),
+                    Rect::from_min_max(pos2(0.0, 0.1), pos2(1.0, 0.9)),
                     Color32::WHITE,
                 );
                 let copy = rr(layout.copy);
@@ -778,12 +917,23 @@ pub fn show(
                 let battery = view.battery.map_or("—".into(), |value| format!("{value}%"));
                 let mode = if view.connected {
                     view.mode
-                        .map(|mode| mode.label())
-                        .unwrap_or("Não informado")
+                        .map(|mode| match mode {
+                            Mode::Normal => locale::strings().normal,
+                            Mode::Anc => locale::strings().anc,
+                            Mode::Transparency => locale::strings().trans,
+                        })
+                        .unwrap_or(locale::strings().unknown_mode)
                 } else {
-                    "Não conectado"
+                    locale::strings().not_connected
                 };
-                let information = format!("Bateria geral  {battery}    ·    Modo  {mode}");
+                let mut information = format!(
+                    "{}  {battery}    ·    {}  {mode}",
+                    locale::strings().battery,
+                    locale::strings().mode
+                );
+                if let Some(ref stamp) = view.battery_at {
+                    information.push_str(&format!("    ·    Windows  {stamp}"));
+                }
                 let font = FontId::proportional(15.);
                 for line in wrap(p, &information, &font, copy.width(), MUTED) {
                     text(p, copy.left(), y + 9., &line, font.clone(), MUTED);
@@ -854,7 +1004,13 @@ mod tests {
             configure_fonts(&ctx);
             let mut state = Controls::default();
             let (frame, _) = control_frame(&ctx, &View::default(), &mut state, width, vec![]);
-            for label in ["Anterior", "Play/Pause", "Próxima", "Volume −", "Volume +"] {
+            for label in [
+                locale::strings().previous,
+                "Play/Pause",
+                locale::strings().next,
+                "Volume −",
+                "Volume +",
+            ] {
                 assert!(
                     control_label(&frame, label).right() < width,
                     "{label} ultrapassou {width}"
@@ -892,40 +1048,40 @@ mod tests {
             control_frame(&ctx, &view, &mut state, 460., vec![pointer(false)]).1
         };
         assert!(matches!(
-            click("Lembrar ajustes"),
+            click(locale::strings().remember),
             Action::Send(Command::Cache(true))
         ));
         for (label, expected) in [
-            ("Normal", Mode::Normal),
-            ("Cancelamento", Mode::Anc),
-            ("Transparente", Mode::Transparency),
+            (locale::strings().normal, Mode::Normal),
+            (locale::strings().anc, Mode::Anc),
+            (locale::strings().trans, Mode::Transparency),
         ] {
             assert!(matches!(click(label), Action::Send(Command::Mode(mode)) if mode == expected));
         }
         assert!(matches!(click("+"), Action::None));
         assert!(
-            matches!(click("Aplicar ganho"), Action::Send(Command::Apply([Some(value), None])) if value == -17.)
+            matches!(click(locale::strings().apply), Action::Send(Command::Apply([Some(value), None])) if value == -17.)
         );
         for (label, command) in [
-            ("Ler ganhos ANC", "ganhos"),
-            ("Dados do fone", "info"),
-            ("Curvas ANC do fone", "curvas-anc"),
-            ("Atualizar bateria", "battery"),
-            ("Exportar ANC", "exportar-anc"),
-            ("Faixa atual", "media"),
-            ("Anterior", "prev"),
+            (locale::strings().read, "ganhos"),
+            (locale::strings().info, "info"),
+            (locale::strings().curves, "curvas-anc"),
+            (locale::strings().refresh, "battery"),
+            (locale::strings().export, "exportar-anc"),
+            (locale::strings().track, "media"),
+            (locale::strings().previous, "prev"),
             ("Play/Pause", "toggle"),
-            ("Próxima", "next"),
+            (locale::strings().next, "next"),
             ("Volume −", "volume-down"),
             ("Volume +", "volume-up"),
         ] {
             assert!(matches!(click(label), Action::Send(Command::Advanced(id)) if id == command));
         }
-        assert!(matches!(click("Restaurar ganhos"), Action::None));
-        assert!(matches!(click("Cancelar"), Action::None));
-        assert!(matches!(click("Restaurar tudo"), Action::None));
+        assert!(matches!(click(locale::strings().restore), Action::None));
+        assert!(matches!(click(locale::strings().cancel), Action::None));
+        assert!(matches!(click(locale::strings().restore_all), Action::None));
         assert!(matches!(
-            click("Confirmar"),
+            click(locale::strings().confirm),
             Action::Send(Command::RestoreAll)
         ));
     }
@@ -1013,19 +1169,22 @@ mod tests {
             assert!(has(art.logo.id()), "logo absent");
             assert!(has(art.auri_photo.id()), "Auri photo absent");
             assert!(has(art.mali_photo.id()), "Mali 2 photo absent");
-            assert!(has(art.product.id()), "device state photo absent");
+            assert!(has(art.product(&view).id()), "device state photo absent");
             assert!(meshes.len() > 4, "empty or incomplete native frame");
         }
     }
     #[test]
-    fn animation_holds_final_frame_until_disconnection() {
+    fn photo_tracks_connection_without_playback() {
         let ctx = egui::Context::default();
-        let mut art = Art::new(&ctx);
-        assert_eq!(art.frames.len(), 58);
-        art.update_product(&ctx, Some(Instant::now() - Duration::from_secs(10)));
-        assert_eq!(art.shown, 57);
-        art.update_product(&ctx, None);
-        assert_eq!(art.shown, 0);
+        let art = Art::new(&ctx);
+        let mut view = View::default();
+        assert_eq!(art.product(&view).id(), art.closed.id());
+        view.connecting = true;
+        assert_eq!(art.product(&view).id(), art.pairing.id());
+        view.connected = true;
+        assert_eq!(art.product(&view).id(), art.earbuds.id());
+        view = View::default();
+        assert_eq!(art.product(&view).id(), art.closed.id());
     }
     #[test]
     fn clicking_auri_emits_only_external_link_action() {

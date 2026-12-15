@@ -71,8 +71,8 @@ fn compare_gains(out: &mut String, before: &[u8; 236], after: &[u8; 236]) {
         return;
     }
     let pairs = before[16..48]
-        .chunks_exact(4)
-        .zip(after[16..48].chunks_exact(4));
+        .as_chunks::<4>().0.iter()
+        .zip(after[16..48].as_chunks::<4>().0);
     let mut changed = 0;
     for (name, (a, b)) in NAMES.iter().zip(pairs) {
         if a != b {

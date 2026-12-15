@@ -2,6 +2,7 @@
 import struct
 import sys
 from zipfile import ZipFile
+from pathlib import Path
 
 REQUIRED = {
     b"Lcom/mali2/inspector/MainActivity;",
@@ -25,6 +26,9 @@ def defined_classes(dex):
 
 
 with ZipFile(sys.argv[1]) as apk:
+    shared = Path(__file__).resolve().parents[2] / "docs/controles/shared"
+    for script in ("pt.js", "en.js", "audio-ui.js"):
+        assert apk.read("assets/" + script) == (shared / script).read_bytes(), script
     found = {descriptor for path in apk.namelist()
              if path.startswith("classes") and path.endswith(".dex")
              for descriptor in defined_classes(apk.read(path))}

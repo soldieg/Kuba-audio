@@ -1,4 +1,5 @@
 //! Device identity and cached battery from the Windows Configuration Manager.
+use crate::{language::text, localized};
 use windows::{
     core::{IInspectable, GUID, PCWSTR},
     Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice},
@@ -67,8 +68,7 @@ fn present_devices() -> Result<Vec<u16>, String> {
             CM_Get_Device_ID_List_SizeW(&mut size, PCWSTR::null(), CM_GETIDLIST_FILTER_PRESENT)
         };
         if result != CR_SUCCESS {
-            return Err(format!(
-                "Falha ao consultar dispositivos Windows ({result:?})."
+            return Err(localized!("Falha ao consultar dispositivos Windows ({result:?}).", "Could not query Windows devices ({result:?})."
             ));
         }
         let mut ids = vec![0; size as usize];
@@ -77,10 +77,10 @@ fn present_devices() -> Result<Vec<u16>, String> {
         } {
             CR_SUCCESS => return Ok(ids),
             CR_BUFFER_SMALL => continue,
-            code => return Err(format!("Falha ao listar dispositivos Windows ({code:?}).")),
+            code => return Err(localized!("Falha ao listar dispositivos Windows ({code:?}).", "Could not list Windows devices ({code:?}).")),
         }
     }
-    Err("A lista de dispositivos mudou durante a consulta.".into())
+    Err(text("A lista de dispositivos mudou durante a consulta.", "The device list changed during the query.").into())
 }
 
 fn property(device: u32, key: DEVPROPKEY) -> Option<(DEVPROPTYPE, Vec<u8>)> {
@@ -152,9 +152,8 @@ pub fn serial_port() -> Result<String, String> {
     ports.dedup();
     match ports.as_slice() {
         [port] => Ok(port.clone()),
-        [] => Err("Porta COM do Mali 2 ausente. Verifique o pareamento no Windows.".into()),
-        _ => Err(format!(
-            "O Windows listou várias portas COM do Mali 2: {}.",
+        [] => Err(text("Porta COM do Mali 2 ausente. Verifique o pareamento no Windows.", "Mali 2 COM port missing. Check Windows pairing.").into()),
+        _ => Err(localized!("O Windows listou várias portas COM do Mali 2: {}.", "Windows listed multiple Mali 2 COM ports: {}.",
             ports.join(", ")
         )),
     }
@@ -214,4 +213,20 @@ pub fn battery() -> Option<Battery> {
         percent,
         timestamp_utc,
     })
+}
+
+/// Requests a disconnect of this paired Classic device only. No removal or radio toggle.
+pub fn disconnect() -> windows::core::Result<()> {
+    use windows::Win32::{Devices::Bluetooth::*,Foundation::{CloseHandle,HANDLE},System::IO::DeviceIoControl};
+    let params=BLUETOOTH_FIND_RADIO_PARAMS{dwSize:std::mem::size_of::<BLUETOOTH_FIND_RADIO_PARAMS>() as u32};
+    let mut radio=HANDLE::default();
+    unsafe {
+        let search=BluetoothFindFirstRadio(&params,&mut radio)?;
+        let _=BluetoothFindRadioClose(search);
+        let mut returned=0;
+        // bthioctl.h, BTH_CTL(3), METHOD_BUFFERED, FILE_ANY_ACCESS
+        let result=DeviceIoControl(radio,(0x41<<16)|(3<<2),Some((&ADDRESS as *const u64).cast()),8,None,0,Some(&mut returned),None);
+        let _=CloseHandle(radio);
+        result
+    }
 }

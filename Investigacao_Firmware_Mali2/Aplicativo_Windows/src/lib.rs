@@ -12,3 +12,5 @@ pub mod kuba_windows_device;
 
 #[cfg(windows)]
 pub mod kuba_profile;
+
+pub mod language;
