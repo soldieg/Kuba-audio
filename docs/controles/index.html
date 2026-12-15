@@ -17,7 +17,7 @@
   <main class="shell">
     <section class="panel" aria-labelledby="title">
       <div class="panel-media">
-        <img class="product" id="product" src="../assets/mali2-closed.png" alt="" width="360" height="360">
+        <img class="product" id="product" src="../assets/mali2-closed.png" alt="" data-alt="closed" width="360" height="360">
         <h1 id="title">Kuba Mali 2</h1>
         <p id="connection-status" class="connection-status" role="status" data-text="offline">Desconectado</p>
       </div>
@@ -31,27 +31,12 @@
         <fieldset id="live-controls" disabled>
           <section>
             <h2 class="label" data-text="modes">Modos de áudio</h2>
-            <div class="actions">
-              <button class="button" type="button" data-mode="normal" aria-pressed="false" data-text="normal">Normal</button>
-              <button class="button" type="button" data-mode="anc" aria-pressed="false" data-text="anc">Cancelamento</button>
-              <button class="button" type="button" data-mode="trans" aria-pressed="false" data-text="trans">Transparência</button>
-            </div>
+            <div class="actions" data-modes></div>
           </section>
           <section>
             <h2 class="label" data-text="gains">Ganhos dos tipos de áudio</h2>
             <form id="gain-form">
-              <div class="gain-row">
-                <label for="anc" data-text="gainAnc">Ganho ANC</label>
-                <button class="button step" type="button" data-target="anc" data-step="-1" data-label="ancDown" aria-label="Diminuir ganho ANC">−</button>
-                <input id="anc" type="number" min="-30" max="3" step="0.01" placeholder="—">
-                <button class="button step" type="button" data-target="anc" data-step="1" data-label="ancUp" aria-label="Aumentar ganho ANC">+</button><span>dB</span>
-              </div>
-              <div class="gain-row">
-                <label for="trans" data-text="gainTrans">Ganho de transparência</label>
-                <button class="button step" type="button" data-target="trans" data-step="-1" data-label="transDown" aria-label="Diminuir ganho de transparência">−</button>
-                <input id="trans" type="number" min="-30" max="0" step="0.01" placeholder="—">
-                <button class="button step" type="button" data-target="trans" data-step="1" data-label="transUp" aria-label="Aumentar ganho de transparência">+</button><span>dB</span>
-              </div>
+              <div data-gains></div>
               <div class="actions">
                 <button id="apply" class="button primary" disabled data-text="apply">Aplicar ganho</button>
                 <button id="restore" class="button" type="button" data-text="restore">Restaurar ganhos</button>
@@ -80,6 +65,9 @@
       <button class="button primary" id="accept" value="accept" data-text="accept">Entendi, conectar</button>
     </form>
   </dialog>
+  <script src="shared/pt.js"></script>
+  <script src="shared/en.js"></script>
+  <script src="shared/audio-ui.js"></script>
   <script type="module" src="controls.mjs"></script>
 </body>
 </html>

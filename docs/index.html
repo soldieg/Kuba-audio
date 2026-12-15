@@ -12,6 +12,7 @@
   <header class="shell topbar">
     <a href="https://kuba.audio/" aria-label="Loja oficial da Kuba Audio"><img class="logo" src="assets/logo.png" alt="Kuba"></a>
     <nav aria-label="Navegação">
+      <a href="#downloads">Downloads</a>
       <a href="en.html" lang="en">English</a>
     </nav>
   </header>
@@ -21,24 +22,30 @@
         <p class="label">Controles de áudio</p>
         <h1 id="title">Kuba Mali 2</h1>
         <p>Alterne o modo de escuta, ajuste os ganhos de ANC e transparência e guarde suas preferências. Um app independente para os fones TWS da Kuba Audio.</p>
-        <div class="actions"><a class="button primary" href="controles/">Conectar</a></div>
+        <div class="actions"><a class="button primary" href="controles/?lang=pt-BR">Conectar</a><a class="button" href="#downloads">Baixar aplicativo</a></div>
       </div>
       <img class="product" src="assets/mali2-connected.png" alt="Os dois fones sem fio Kuba Mali 2">
     </section>
     <section class="section" id="downloads">
-      <h2>Downloads</h2>
+      <p class="label">Beta experimental</p>
+      <h2>ANC adaptativo</h2>
+      <p class="summary">Durante 60 segundos, o app usa o microfone do Mali 2 para alternar entre Normal e ANC conforme o ruído. O teste pode reduzir a qualidade da música e ainda aguarda validação no fone.</p>
       <div class="grid">
         <article>
-          <h3>Windows <span>0.2.8</span></h3>
-          <p>Normal, Cancelamento e Transparência. Ganhos por lado, dados do fone, exportação ANC e controle de mídia.</p>
-          <a class="button" href="https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Windows-0.2.8.exe">Baixar EXE</a>
+          <h3>Windows <span>0.2.9 Beta 6</span></h3>
+          <p>EXE portátil para Windows x64. Abra o arquivo e selecione Normal ou ANC antes de iniciar o teste em Microfone.</p>
+          <a class="button primary" href="https://github.com/soldieg/Kuba-audio/releases/download/anc-adaptativo-beta.1/Kuba-Audio-Windows-0.2.9-beta.6.exe">Baixar EXE</a>
+          <a class="stable" href="https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Windows-0.2.8.exe">Versão estável · 0.2.8</a>
         </article>
         <article>
-          <h3>Android <span>1.2.10 · Android 8+</span></h3>
-          <p>Modos, ganhos, mídia e diagnóstico. Esta versão adiciona o aviso de conexão em segundo plano e a animação inversa ao desconectar.</p>
-          <a class="button" href="https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Android-1.2.10.apk">Baixar APK</a>
+          <h3>Android <span>1.3.0 Beta 7</span></h3>
+          <p>APK para Android 8 ou superior. O ANC adaptativo requer Android 12 ou superior e permissão para usar o microfone.</p>
+          <a class="button primary" href="https://github.com/soldieg/Kuba-audio/releases/download/anc-adaptativo-beta.1/Kuba-Audio-Android-1.3.0-beta.7.apk">Baixar APK</a>
+          <a class="stable" href="https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Android-1.2.10.apk">Versão estável · 1.2.10</a>
         </article>
       </div>
+      <div class="actions release-links"><a href="https://github.com/soldieg/Kuba-audio/releases/tag/anc-adaptativo-beta.1">Notas da versão</a><a href="https://github.com/soldieg/Kuba-audio/releases/download/anc-adaptativo-beta.1/SHA256SUMS.txt">SHA-256</a></div>
+      <p>As duas versões beta incluem perfis de ANC e transparência, histórico de ganhos e comparação de microfone. O editor de EQ de 10 bandas salva curvas locais e ainda não altera a música. As atualizações são manuais.</p>
     </section>
     <section class="section notes">
       <h2>Estado do projeto</h2>
