@@ -148,7 +148,13 @@ const pagePath = path.resolve(
       await shot('full');
       await page.evaluate(() => window.kubaBack());
       assert.deepEqual(await take(), [{ action: 'landscape', value: false }]);
+      // The browser merges resizes that arrive together, so wait until the page has seen the portrait one.
+      await page.evaluate(() => {
+        window.portraitSeen = false;
+        window.addEventListener('resize', () => (window.portraitSeen = window.innerWidth < window.innerHeight), { once: true });
+      });
       await page.setViewportSize({ width: 390, height: 850 });
+      await page.waitForFunction(() => window.portraitSeen);
       assert.equal(await page.evaluate(() => document.body.classList.contains('eqFull')), false);
       await page.setViewportSize({ width: 800, height: 360 });
       await page.waitForFunction(() => document.body.classList.contains('eqFull'));
