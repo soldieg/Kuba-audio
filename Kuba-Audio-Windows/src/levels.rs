@@ -7,13 +7,17 @@ use std::{
 };
 const GOLD: C = C::from_rgb(241, 200, 75);
 enum Cmd {
-    Set(f32),
+    Edit(audio::VolumeEdit),
     Monitor(bool, bool),
 }
 enum Reading {
-    Sound(Option<(f32, bool)>, Option<(String, String, bool)>),
+    EditFailed(bool),
+    Sound(
+        Option<(f32, bool, bool)>,
+        Option<(String, String, bool)>,
+        Option<String>,
+    ),
     Mic(bool, Option<(String, f32, Option<f32>)>),
-    Error,
 }
 #[derive(Default)]
 struct Comparison {
@@ -38,23 +42,24 @@ pub struct Panel {
     compare: Comparison,
     tx: Sender<Cmd>,
     rx: Receiver<Reading>,
-    volume: Option<(f32, bool)>,
-    drag: Option<f32>,
+    volume: Option<(f32, bool, bool)>,
     song: Option<(String, String, bool)>,
+    app: Option<String>,
     monitor: bool,
     mali: bool,
     mic: Option<(String, f32, Option<f32>)>,
     samples: VecDeque<f32>,
     error: bool,
+    dragging: Option<u8>,
 }
 impl Panel {
     pub fn preview() -> Self {
         Self {
             tx: mpsc::channel().0,
             rx: mpsc::channel().1,
-            volume: Some((0.63, false)),
-            drag: None,
+            volume: Some((0.63, false, true)),
             song: Some(("Faixa de exemplo".into(), "Artista".into(), true)),
+            app: Some("Spotify.exe".into()),
             monitor: true,
             mali: false,
             mic: Some(("Microfone de exemplo".into(), 0.16, Some(0.8))),
@@ -63,7 +68,13 @@ impl Panel {
                 .collect(),
             compare: Comparison::default(),
             error: false,
+            dragging: None,
         }
+    }
+    /// App that is playing media in Windows now.
+    pub fn playing_app(&mut self) -> Option<String> {
+        self.poll();
+        self.app.clone()
     }
     pub fn playing(&self) -> bool {
         self.song.as_ref().is_some_and(|s| s.2)
@@ -78,8 +89,9 @@ impl Panel {
                 if tick == 0
                     && send
                         .send(Reading::Sound(
-                            audio::stereo_level(None).ok(),
+                            audio::stereo_level().ok(),
                             audio::now_playing(),
+                            audio::playing_app(),
                         ))
                         .is_err()
                 {
@@ -93,21 +105,20 @@ impl Panel {
                     break;
                 }
                 ctx.request_repaint();
-                match commands.recv_timeout(Duration::from_millis(if on { 80 } else { 1600 })) {
+                match commands.recv_timeout(Duration::from_millis(if on { 80 } else { 400 })) {
+                    Ok(Cmd::Edit(edit)) => {
+                        let result = audio::mali_volume(Some(edit));
+                        let _ = send.send(Reading::EditFailed(result.is_err()));
+                        tick = 0;
+                    }
                     Ok(Cmd::Monitor(v, selected)) => {
                         mali = selected;
                         on = v;
                         tick = 0;
                     }
-                    Ok(Cmd::Set(n)) => {
-                        if audio::stereo_level(Some(n)).is_err() {
-                            let _ = send.send(Reading::Error);
-                        }
-                        tick = 0;
-                    }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(_) => {
-                        tick = if on { (tick + 1) % 20 } else { 0 };
+                        tick = if on { (tick + 1) % 5 } else { 0 };
                     }
                 }
             }
@@ -116,8 +127,9 @@ impl Panel {
             rx,
             tx,
             volume: None,
-            drag: None,
+            dragging: None,
             song: None,
+            app: None,
             monitor: false,
             mali: true,
             mic: None,
@@ -126,10 +138,15 @@ impl Panel {
             error: false,
         }
     }
-    pub fn microphone(&mut self, ui: &mut egui::Ui) {
+    fn poll(&mut self) {
         for value in self.rx.try_iter() {
             match value {
-                Reading::Sound(v, s) => {
+                Reading::EditFailed(failed) => self.error = failed,
+                Reading::Sound(v, s, app) => {
+                    self.app = app;
+                    if v.is_none() {
+                        self.dragging = None;
+                    }
                     self.volume = v;
                     self.song = s
                 }
@@ -147,10 +164,13 @@ impl Panel {
                         self.compare.push(*p);
                     }
                 }
-                Reading::Error => self.error = true,
                 _ => {}
             }
         }
+    }
+
+    pub fn microphone(&mut self, ui: &mut egui::Ui) {
+        self.poll();
         ui.weak(text("Picos da entrada ativa no Windows. Ganho interno e redução de ruído do fone ainda sem acesso.","Active Windows input peaks. Internal gain and noise reduction unavailable."));
         if ui
             .checkbox(
@@ -299,7 +319,41 @@ impl Panel {
             }
         }
     }
+    fn slider(&mut self, ui: &mut egui::Ui, level: f32) -> egui::Response {
+        let current = (level * 100.).round() as u8;
+        let mut percent = self.dragging.unwrap_or(current);
+        let response = ui.add(
+            egui::Slider::new(&mut percent, 0..=100)
+                .trailing_fill(true)
+                .show_value(false),
+        );
+        let keyboard = response.has_focus()
+            && ui.input(|i| {
+                i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowRight)
+            });
+        if response.changed()
+            && (response.dragged_by(egui::PointerButton::Primary)
+                || keyboard
+                || response.drag_stopped_by(egui::PointerButton::Primary))
+        {
+            self.dragging = Some(percent);
+        }
+        if keyboard || response.drag_stopped_by(egui::PointerButton::Primary) {
+            if let Some(p) = self.dragging.take().filter(|&p| p != current) {
+                self.error = self
+                    .tx
+                    .send(Cmd::Edit(audio::VolumeEdit::Percent(p)))
+                    .is_err();
+            }
+        } else if !response.dragged() {
+            self.dragging = None;
+        }
+        ui.monospace(format!("{percent}%"));
+        response
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.poll();
         if let Some((title, artist, playing)) = &self.song {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(
@@ -323,45 +377,120 @@ impl Panel {
                 "No track available in Windows",
             ));
         }
-        if let Some((v, mute)) = self.volume {
+        if let Some((v, mute, default)) = self.volume {
             ui.horizontal_wrapped(|ui| {
                 ui.label(if mute {
                     text("Mali 2 · mudo", "Mali 2 · muted")
                 } else {
                     text("Volume Mali 2", "Mali 2 volume")
                 });
-                ui.spacing_mut().slider_width = (ui.available_width() - 100.).clamp(94., 480.);
+                ui.spacing_mut().slider_width = (ui.available_width() - 144.).clamp(80., 440.);
                 ui.style_mut().visuals.selection.bg_fill = GOLD;
-                let mut val = self.drag.unwrap_or(v) * 100.;
-                let drag = ui.add(
-                    egui::Slider::new(&mut val, 0.0..=100.)
-                        .trailing_fill(true)
-                        .integer()
-                        .show_value(false),
-                );
-                ui.monospace(format!("{val:.0}%"));
-                if drag.changed() {
-                    self.drag = Some(val / 100.)
+                if ui.button("−").clicked() {
+                    self.error = self
+                        .tx
+                        .send(Cmd::Edit(audio::VolumeEdit::Step(-5)))
+                        .is_err();
                 }
-                if !drag.dragged() {
-                    if let Some(val) = self.drag.take() {
-                        self.error = self.tx.send(Cmd::Set(val)).is_err();
-                    }
+                self.slider(ui, v);
+                if ui.button("+").clicked() {
+                    self.error = self.tx.send(Cmd::Edit(audio::VolumeEdit::Step(5))).is_err();
                 }
             });
+            ui.weak(if default {
+                text(
+                    "Saída padrão · sincronizado com o Windows",
+                    "Default output · synced with Windows",
+                )
+            } else {
+                text(
+                    "Outra saída é padrão. A barra controla apenas o Mali 2.",
+                    "Another output is default. This slider controls Mali 2 only.",
+                )
+            });
         } else {
+            if ui
+                .button(text("Conectar áudio no Windows", "Connect Windows audio"))
+                .clicked()
+            {
+                self.error = open::that("ms-settings:bluetooth").is_err();
+            }
             ui.weak(text(
                 "Saída estéreo do Mali 2 indisponível",
                 "Mali 2 stereo output unavailable",
             ));
         }
         if self.error {
-            ui.label(text("Volume não aplicado.", "Volume not applied."));
+            ui.label(text("Falha no controle de áudio.", "Audio control failed."));
         }
     }
 }
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_drag_sends_once_then_yields_to_windows() {
+        let ctx = egui::Context::default();
+        let mut panel = Panel::preview();
+        let (tx, rx) = mpsc::channel();
+        panel.tx = tx;
+        let mut frame = |level, events| {
+            let mut rect = egui::Rect::NOTHING;
+            let _ = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .show(ctx, |ui| rect = panel.slider(ui, level).rect);
+                },
+            );
+            rect
+        };
+        let pos = frame(0.38000008, vec![]).center();
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(
+            0.38000008,
+            vec![egui::Event::PointerMoved(pos), click(true)],
+        );
+        assert!(rx.try_recv().is_err());
+        frame(0.38000008, vec![click(false)]);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Cmd::Edit(audio::VolumeEdit::Percent(50)))
+        ));
+        frame(0.36000022, vec![]);
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn volume_repainting_fractional_windows_values_never_sends_a_command() {
+        let ctx = egui::Context::default();
+        let mut panel = Panel::preview();
+        let (tx, commands) = mpsc::channel();
+        panel.tx = tx;
+        // The first two scalars came from the Mali 2 Windows endpoint.
+        for value in [0.38000008, 0.36000022, 0.375, 0., 1.] {
+            panel.volume = Some((value, false, true));
+            for _ in 0..3 {
+                let _ = ctx.run(Default::default(), |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| panel.show(ui));
+                });
+                assert!(
+                    matches!(commands.try_recv(), Err(mpsc::TryRecvError::Empty)),
+                    "passive repaint wrote a volume command for {value}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn compares_peak_power_and_rejects_silence() {
         let mut c = super::Comparison::default();
@@ -376,7 +505,7 @@ mod tests {
     }
     #[test]
     fn windows_read_only() {
-        let v = super::audio::stereo_level(None).ok();
+        let v = super::audio::stereo_level().ok();
         let m = super::audio::mic_level().ok();
         let call = super::audio::input_level(true).ok();
         println!("Calls {:?}", call);
@@ -399,4 +528,3 @@ mod tests {
         }
     }
 }
-

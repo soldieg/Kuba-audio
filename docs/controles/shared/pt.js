@@ -22,7 +22,7 @@ globalThis.kuba_pt = {
   "connecting": "Conectando…",
   "connectionError": "Não foi possível abrir a porta Bluetooth. Confira o emparelhamento e feche outros apps de controle.",
   "deviceOffline": "Aparelho desconectado",
-  "diagnostic": "Fone e diagnóstico",
+  "diagnostic": "Diagnóstico",
   "disconnect": "Desconectar",
   "disconnected": "Conexão Bluetooth encerrada.",
   "down": "Diminuir volume",

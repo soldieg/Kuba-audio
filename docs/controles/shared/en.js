@@ -22,7 +22,7 @@ globalThis.kuba_en = {
   "connecting": "Connecting…",
   "connectionError": "Could not open the Bluetooth serial port. Check pairing and close other control apps.",
   "deviceOffline": "Device disconnected",
-  "diagnostic": "Earbuds and diagnostics",
+  "diagnostic": "Diagnostics",
   "disconnect": "Disconnect",
   "disconnected": "Bluetooth connection closed.",
   "down": "Decrease volume",

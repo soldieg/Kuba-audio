@@ -1,0 +1,21 @@
+﻿Kuba Audio para Windows | Curvas de ANC no fone
+
+No app principal, abra Curvas de ANC no fone ao lado de Restaurar ganhos. O programa lê o banco ANC pela conexão do Mali 2 e abre uma janela independente. Use o X da janela para voltar ao painel sem sair do app. Ao fechar o editor, alterações sem salvar são descartadas. Ao iniciar com --curvas filtros.bin, a janela de curvas funciona sozinha e sem conectar o controlador.
+
+Escolha ANC ou Transparência. Arraste os 11 pontos ou selecione um número sob a curva e ajuste em dB. A altura mostra a resposta teórica dos filtros, sem ganho global. A posição horizontal usa frequência dividida pela taxa de amostragem do DSP (Fs), em porcentagem. A escala é logarítmica. O ponto 9 fica em aproximadamente 3,62% de Fs. Só seria possível indicar Hz com a taxa interna confirmada.
+
+A linha cinza é a resposta original. A linha colorida é a proposta. Quando as curvas coincidem, a linha colorida cobre a cinza. Só original mostra a referência. Δ é a diferença em dB no ponto selecionado. As seções indicam os filtros combinados pelo cálculo. O ajuste de ±6 dB vale para os pontos e não inclui o efeito de desativar seções. A prévia não altera a música nem grava os coeficientes no DSP.
+
+Os dois exemplos afetam o grupo selecionado. Servem para estudar o gráfico. Os quatro presets P1 a P4 guardam os dois grupos. Selecione um espaço, use Salvar preset e confirme se já existir. Selecione um espaço ocupado e use Carregar para recuperar. Os arquivos ficam em %LOCALAPPDATA%\Kuba Mali 2\curvas, separados por banco. O antigo projeto único corresponde a P1.
+
+Restaurar curva zera apenas o grupo selecionado no PC. Restaurar ganhos pede confirmação e usa os valores de referência do aplicativo, incluindo ANC −18 dB e Transparência −6 dB. Após sucesso, também redefine os dois grupos do editor aberto. Presets salvos ficam intactos. A medição anterior de Transparência foi −1 dB, diferente do valor de referência. Restaurar tudo também seleciona o modo Normal. Lembrar ajustes pode reaplicar as preferências do fone ao conectar.
+
+O botão amarelo solicita a conexão. Quando conectado, clique no botão de estado para solicitar a desconexão sem desfazer o pareamento. Se o Windows não confirmar, o app abre as configurações Bluetooth.
+
+A área de mídia usa a sessão de reprodução do Windows. Título e artista dependem do reprodutor. A barra regula a saída estéreo do Mali 2 no Windows. O medidor opcional mostra o nível configurado da entrada padrão e a evolução dos picos em dBFS. O gráfico usa −80 dBFS como piso. O app consulta o medidor do sistema sem gravar áudio. Para observar outra entrada, selecione-a como padrão no Windows. Um nível de entrada não determina a curva de resposta do microfone.
+
+Ganho ao vivo no Windows
+
+Com o fone conectado, ative o envio somente se quiser selecionar o modo e aplicar o alvo exibido. Todos os pontos precisam ter o mesmo ajuste e todas as seções do grupo devem estar ativas. A base é fixa. No ANC, −6 dB sobre −18 dB resulta em −24 dB. Na transparência, a base é −6 dB. O editor agrupa os pontos e aguarda 350 ms sem edição antes de solicitar o ganho. Confira a última leitura e a mensagem do fone. Parar o envio mantém o último ganho. Carregar um preset, desfazer, restaurar a curva ou trocar de grupo interrompe o envio. Alterações individuais continuam no PC.
+
+A barra de volume acompanha a saída estéreo do Mali 2. Os botões ajustam cinco pontos percentuais. O arraste envia o valor ao soltar. O painel indica se outra saída é padrão para mídia.

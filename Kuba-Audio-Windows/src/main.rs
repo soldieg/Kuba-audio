@@ -5,12 +5,18 @@ mod bluetooth;
 #[path = "../../Investigacao_Firmware_Mali2/Aplicativo_Windows/src/bin/kuba_mali2_ctrl.rs"]
 mod controller;
 mod curves;
+mod eq;
+mod finder;
+mod hearing;
 mod layout;
 mod levels;
 mod locale;
 mod record;
+mod report;
 mod studio;
+mod tray;
 mod ui;
+mod video;
 mod visual_check;
 
 use eframe::egui;
@@ -29,7 +35,11 @@ pub(crate) struct View {
     battery: Option<u32>,
     battery_at: Option<String>,
     mode: Option<kuba_profile::Mode>,
+    /// One value when both sides are equal.
     gains: [Option<f64>; 2],
+    sides: [Option<[f64; 2]>; 2],
+    /// Text of a full check that has just finished.
+    report: Option<String>,
     gain_revision: u64,
     bank: Option<Vec<u8>>,
     restored: bool,
@@ -46,6 +56,8 @@ struct App {
     art: ui::Art,
     controls: ui::Controls,
     visual_check: Option<visual_check::VisualCheck>,
+    tray: Option<tray::Tray>,
+    quitting: bool,
 }
 
 impl App {
@@ -53,7 +65,9 @@ impl App {
         let ctx = cc.egui_ctx.clone();
         ui::configure_fonts(&ctx);
         let art = ui::Art::new(&ctx);
+        let tray = (!verify).then(|| tray::Tray::start(&ctx));
         let (commands, rx) = mpsc::channel();
+        let wake = commands.clone();
         let (tx, updates) = mpsc::channel();
         let mut view = View::default();
         let commands = if verify {
@@ -62,7 +76,7 @@ impl App {
             match std::thread::Builder::new()
                 .name("cuba-classic".into())
                 .spawn(move || {
-                    bluetooth::worker(rx, |state| {
+                    bluetooth::worker(rx, wake, |state| {
                         let _ = tx.send(state);
                         ctx.request_repaint();
                     });
@@ -88,6 +102,80 @@ impl App {
             art,
             controls: ui::Controls::default(),
             visual_check: verify.then(visual_check::VisualCheck::new),
+            tray,
+            quitting: false,
+        }
+    }
+
+    /// Handles the tray menu and the shortcuts, and keeps the window alive in the tray when asked to.
+    fn background(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+    ) -> Option<bluetooth::Command> {
+        let tray = self.tray.as_ref()?;
+        let mut request = None;
+        for event in tray.events.try_iter().collect::<Vec<_>>() {
+            let ready = self.view.connected && !self.view.busy;
+            match event {
+                tray::Event::Show => {
+                    tray::taskbar_button(frame, true);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                tray::Event::Mode(mode) if ready => request = Some(bluetooth::Command::Mode(mode)),
+                tray::Event::NextMode if ready => {
+                    request = Some(bluetooth::Command::Mode(
+                        self.controls.studio.next_mode(&self.view),
+                    ))
+                }
+                tray::Event::Room(i) if ready => request = self.controls.studio.use_room(i),
+                tray::Event::Equalizer => self.controls.studio.toggle_eq(),
+                tray::Event::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                _ => {}
+            }
+        }
+        let studio = &self.controls.studio;
+        tray.update(tray::State {
+            connected: self.view.connected,
+            battery: self.view.battery,
+            mode: self.view.mode,
+            cycle: studio.cycle().to_vec(),
+            rooms: std::array::from_fn(|i| studio.has_room(i)),
+            eq: studio.eq_on(),
+            shortcuts: studio.shortcuts(),
+        });
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.quitting
+            && studio.close_to_tray()
+            && tray.ready()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            // A hidden window stops working in eframe. A minimized one keeps rules and shortcuts alive.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            tray::taskbar_button(frame, false);
+        }
+        if let Some(command) = request {
+            self.controls.studio.manual_change();
+            return Some(command);
+        }
+        let playing = self.controls.playing_app();
+        self.controls
+            .studio
+            .automatic(playing.as_deref(), &self.view)
+    }
+
+    fn send(&mut self, command: bluetooth::Command) {
+        if let Some(sender) = &self.commands {
+            if sender.send(command).is_err() {
+                self.commands = None;
+                self.view.message = locale::strings().closed.into();
+            } else {
+                self.view.busy = true;
+            }
         }
     }
 
@@ -110,9 +198,18 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.poll();
+        if let Some(command) = self.background(ctx, frame) {
+            self.send(command);
+        }
+        if self.commands.is_some() {
+            self.controls.studio.sync(ctx);
+        }
         self.controls.studio.window(ctx);
+        if self.controls.video.as_mut().is_some_and(|v| v.window(ctx)) {
+            self.controls.video = None;
+        }
         if let Some(e) = &mut self.curves {
             if !self.offline {
                 let mut closed = false;
@@ -126,7 +223,7 @@ impl eframe::App for App {
                         .with_inner_size([1030., 810.])
                         .with_min_inner_size([390., 490.]),
                     |child, _| {
-                        closed = e.show(child, false);
+                        closed = e.show(child, Some(&self.view));
                     },
                 );
                 if closed {
@@ -154,7 +251,7 @@ impl eframe::App for App {
                         ctx.request_repaint();
                     }
                 }
-                if e.show(ctx, self.offline) {
+                if e.show(ctx, None) {
                     if self.offline {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -163,7 +260,7 @@ impl eframe::App for App {
                 return;
             }
         }
-        let action = ui::show(
+        let mut action = ui::show(
             ctx,
             &self.art,
             &self.view,
@@ -173,6 +270,15 @@ impl eframe::App for App {
         if let Some(check) = self.visual_check.as_mut() {
             check.tick(ctx);
             return;
+        }
+        if let Some(editor) = &mut self.curves {
+            if matches!(action, ui::Action::None) {
+                if let Some(command) = editor.take_live(ctx, &self.view) {
+                    action = ui::Action::Send(command);
+                }
+            } else {
+                editor.stop_live();
+            }
         }
         match action {
             ui::Action::Send(command) => {
@@ -188,6 +294,9 @@ impl eframe::App for App {
                 if matches!(
                     command,
                     bluetooth::Command::Apply(_)
+                        | bluetooth::Command::Live(_, _)
+                        | bluetooth::Command::Sides(_, false)
+                        | bluetooth::Command::Room(_, _, false)
                         | bluetooth::Command::RestoreGains
                         | bluetooth::Command::RestoreAll
                 ) && self.view.gains.iter().all(Option::is_some)
@@ -200,13 +309,14 @@ impl eframe::App for App {
                     .into();
                     return;
                 }
-                if let Some(sender) = &self.commands {
-                    if sender.send(command).is_err() {
-                        self.commands = None;
-                        self.view.message = locale::strings().closed.into();
-                    } else {
-                        self.view.busy = true;
-                    }
+                if !matches!(command, bluetooth::Command::Advanced(_)) {
+                    self.controls.studio.manual_change();
+                }
+                self.send(command);
+            }
+            ui::Action::Open(address) => {
+                if let Err(error) = open::that(address) {
+                    self.view.message = error.to_string();
                 }
             }
             ui::Action::Auri => {
@@ -290,6 +400,19 @@ fn run() -> eframe::Result {
             }
             if advanced {
                 app.controls = ui::Controls::advanced_preview();
+                // Example: --aba=equalizador shows that area in the capture.
+                let area =
+                    std::env::args().find_map(|a| a.strip_prefix("--aba=").map(String::from));
+                match area.as_deref() {
+                    Some("transparencia") => app.controls.tab = ui::Tab::Transparency,
+                    Some("equalizador") => app.controls.tab = ui::Tab::Equalizer,
+                    Some("perfis") => app.controls.tab = ui::Tab::Profiles,
+                    Some("experimental") => {
+                        app.controls.experimental = true;
+                        app.controls.scroll_to(1150.);
+                    }
+                    _ => {}
+                }
                 if app.curves.is_some() {
                     app.controls.preview_audio();
                 }

@@ -1,6 +1,6 @@
 [package]
 name = "kuba-audio-native"
-version = "0.2.9-beta.6"
+version = "0.3.0-beta.1"
 edition = "2021"
 publish = false
 
@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 eframe = { version = "=0.29.1", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
-image = { version = "=0.25.10", default-features = false, features = ["png"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "gif"] }
 open = "5"
 mali2_inspector = { path = "../Investigacao_Firmware_Mali2/Aplicativo_Windows" }
 serialport = "=4.5.0"
@@ -20,8 +20,9 @@ serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.130"
 tempfile = "=3.27.0"
 windows-future = "=0.3.2"
-windows = { version = "=0.62.2", features = ["Devices_Bluetooth", "Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_System_Time", "Win32_Media_Audio", "Win32_UI_Controls_Dialogs"] }
+windows = { version = "=0.62.2", features = ["Devices_Bluetooth", "Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_System_Time", "Win32_Media_Audio", "Win32_UI_Controls_Dialogs", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 cpal = "0.15.3"
+raw-window-handle = "0.6"
 
 [profile.release]
 lto = "thin"

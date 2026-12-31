@@ -37,6 +37,8 @@ pub struct Editor {
     original: bool,
     slot: usize,
     confirm_save: bool,
+    live: bool,
+    pending: Option<std::time::Instant>,
 }
 fn response([b, c, d, e, f]: [f64; 5], x: f64) -> f64 {
     let a = std::f64::consts::TAU * 10f64.powf(-6. + x * 500000f64.log10());
@@ -93,6 +95,8 @@ impl Editor {
             original: false,
             slot: 0,
             confirm_save: false,
+            live: false,
+            pending: None,
         })
     }
     fn range(&self) -> std::ops::Range<usize> {
@@ -135,6 +139,7 @@ impl Editor {
         Ok(())
     }
     fn restore(&mut self, s: &str) -> Result<(), String> {
+        self.stop_live();
         let v: Saved = serde_json::from_str(s).map_err(|e| e.to_string())?;
         if v.format != "kuba-preview-1"
             || v.source != self.hash
@@ -151,6 +156,7 @@ impl Editor {
         Ok(())
     }
     fn example(&mut self, section: bool) {
+        self.stop_live();
         let g = self.group;
         self.undo = Some(self.draft.clone());
         self.draft.delta[g] = [0.; K];
@@ -169,6 +175,7 @@ impl Editor {
         self.confirm_save = false;
     }
     pub fn reset(&mut self) {
+        self.stop_live();
         self.draft = Draft::default();
         self.undo = None;
         self.confirm_save = false;
@@ -355,7 +362,53 @@ impl Editor {
             ));
         }
     }
-    pub fn show(&mut self, ctx: &egui::Context, _offline: bool) -> bool {
+    fn uniform_target(&self) -> Option<f64> {
+        let points = self.draft.delta[self.group];
+        (points
+            .iter()
+            .all(|&x| x == points[0] && (-6.0..=6.0).contains(&x))
+            && self.range().all(|i| !self.draft.muted[i]))
+        .then_some([-18., -6.][self.group] + points[0])
+    }
+
+    pub fn stop_live(&mut self) {
+        self.live = false;
+        self.pending = None;
+    }
+
+    fn link_points(&mut self) {
+        if self.live {
+            let delta = self.draft.delta[self.group][self.index];
+            self.draft.delta[self.group].fill(delta);
+            self.pending = Some(std::time::Instant::now() + std::time::Duration::from_millis(350));
+        }
+    }
+
+    pub fn take_live(
+        &mut self,
+        ctx: &egui::Context,
+        view: &crate::View,
+    ) -> Option<crate::bluetooth::Command> {
+        if !self.live || !view.connected || self.original || view.gains.iter().any(Option::is_none)
+        {
+            self.stop_live();
+            return None;
+        }
+        let deadline = self.pending?;
+        if view.busy || deadline > std::time::Instant::now() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(80));
+            return None;
+        }
+        self.pending = None;
+        use crate::kuba_profile::Mode;
+        let mode = [Mode::Anc, Mode::Transparency][self.group];
+        Some(crate::bluetooth::Command::Live(
+            mode,
+            self.uniform_target()?,
+        ))
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context, view: Option<&crate::View>) -> bool {
         egui::CentralPanel::default().frame(egui::Frame::none().fill(C::from_rgb(16,14,12)).inner_margin(20.)).show(ctx,|ui|{
         egui::ScrollArea::vertical().show(ui,|ui|{
         let style=ui.style_mut();style.spacing.item_spacing=vec2(9.,10.);
@@ -368,18 +421,38 @@ impl Editor {
             ui.heading(egui::RichText::new(text("Curvas de ANC no fone","Earbud ANC curves")).size(26.).strong());
             ui.separator();
             for (i,name) in ["ANC",text("Transparência","Transparency")].iter().enumerate(){
-                if crate::ui::pill_button(ui,name,self.group==i).clicked(){self.group=i}
+                if crate::ui::pill_button(ui,name,self.group==i).clicked(){self.stop_live();self.group=i}
             }
             ui.checkbox(&mut self.original,text("Só original","Original only"));
         });
-        ui.label(text("Arraste um ponto ou clique no número abaixo da curva. As edições ficam no PC e não alteram o som do fone.","Drag a point or select its number. Edits stay on this PC and do not change the sound."));
+        if let Some(v) = view {
+            if self.original || !v.connected || self.uniform_target().is_none() { self.stop_live(); }
+            ui.horizontal_wrapped(|ui|{
+                if let Some(target) = self.uniform_target() {
+                    let label = if self.live {text("Parar envio","Stop sending").to_owned()}
+                        else {format!("{}  {target:+.1} dB",text("Ativar modo e ganho ao vivo","Activate mode and live gain"))};
+                    if ui.add_enabled(self.live || (!v.busy && !self.original && v.connected && v.gains.iter().all(Option::is_some)),crate::ui::control_button(&label,self.live)).clicked(){
+                        if self.live { self.stop_live(); } else { self.live=true; self.link_points(); }
+                    }
+                    ui.label(format!("{} {target:+.1} dB",text("Alvo","Target")));
+                }
+                if let Some(value)=v.gains[self.group]{
+                    ui.label(format!("{} {value:+.5} dB",text("Última leitura","Last reading")));
+                }
+                if v.busy || self.pending.is_some(){ui.spinner();}
+            });
+            if self.live {ui.label(&v.message);}
+        }
+        ui.label(if self.live {text("Os 11 pontos se movem juntos. O fone recebe o ganho após 350 ms sem edição. Parar mantém o último ganho.","All points move together. Gain is sent after 350 ms of inactivity. Stopping retains the last gain.")} else {text("Prévia no PC. Para enviar o ganho, use 11 pontos iguais e todas as seções ativas. Base ANC −18 dB · Transparência −6 dB.","PC preview. Sending gain requires 11 equal points and all sections enabled. ANC base −18 dB · Transparency −6 dB.")});
         let g=self.group;let accent=if g==0{GOLD}else{TEAL};
         ui.horizontal_wrapped(|ui|{
             ui.colored_label(GRAY,text("●  Original","●  Original"));
             if !self.original{ui.colored_label(accent,text("●  Ajuste","●  Edited"));}
             ui.label(text("Resposta do filtro em dB · sem ganho global","Filter response in dB · global gain excluded"));
         });
+        let prior = self.draft.delta[g];
         self.draw(ui,accent);
+        if prior != self.draft.delta[g] { self.link_points(); }
         let j=self.index;let (a,b)=self.values(j*50);
         ui.horizontal_wrapped(|ui|{
             ui.colored_label(accent,egui::RichText::new(format!("{} {:02}   ·   {}% Fs",text("Ponto","Point"),j+1,Self::relative(j))).strong());
@@ -388,20 +461,23 @@ impl Editor {
         });
         ui.add_enabled_ui(!self.original, |ui|{
             ui.horizontal_wrapped(|ui|{
-                ui.label(text("Ajustar ponto","Adjust point"));
+                ui.label(if self.live{text("Todos os pontos","All points")}else{text("Ajustar ponto","Adjust point")});
                 ui.spacing_mut().slider_width=(ui.available_width()-330.).clamp(125.,440.);
                 let before=self.draft.clone();
-                let s=ui.add(egui::Slider::new(&mut self.draft.delta[g][j],-6.0..=6.0).step_by(0.1).suffix(" dB"));
+                let mut step=(self.draft.delta[g][j]*10.).round()/10.;
+                let s=ui.add(egui::Slider::new(&mut step,-6.0..=6.0).step_by(0.1).suffix(" dB"));
+                if s.changed(){self.draft.delta[g][j]=step;self.link_points();}
+
                 if s.drag_started()||s.changed()&&!s.dragged(){self.undo=Some(before);}
-                if ui.add_enabled(self.undo.is_some(),crate::ui::control_button(text("Desfazer / refazer","Undo / redo"),false)).clicked(){if let Some(last)=self.undo.as_mut(){std::mem::swap(last,&mut self.draft)}}
-                if crate::ui::pill_button(ui,text("Restaurar curva","Reset curve"),false).clicked(){self.undo=Some(self.draft.clone());self.draft.delta[g]=[0.;K];for i in self.range(){self.draft.muted[i]=false}}
+                if ui.add_enabled(self.undo.is_some(),crate::ui::control_button(text("Desfazer / refazer","Undo / redo"),false)).clicked(){self.stop_live();if let Some(last)=self.undo.as_mut(){std::mem::swap(last,&mut self.draft)}}
+                if crate::ui::pill_button(ui,text("Restaurar curva","Reset curve"),false).clicked(){self.stop_live();self.undo=Some(self.draft.clone());self.draft.delta[g]=[0.;K];for i in self.range(){self.draft.muted[i]=false}}
             });
             ui.horizontal_wrapped(|ui|{
                 ui.label(text("Seções do filtro","Filter sections"));
                 for (k,row) in self.range().enumerate(){
                     let mut on = !self.draft.muted[row];
                     if ui.checkbox(&mut on,(k+1).to_string()).on_hover_text(format!("b0, b1, b2, a1, a2\n{:.8?}",self.rows[row])).changed(){
-                        self.undo=Some(self.draft.clone());self.draft.muted[row] = !on;
+                        self.stop_live();self.undo=Some(self.draft.clone());self.draft.muted[row] = !on;
                     }
                 }
             });
@@ -445,6 +521,36 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn live_requires_uniform_active_filters_and_sends_once() {
+        let mut e = Editor::parse(&bank()).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = crate::View {
+            connected: true,
+            gains: [Some(-18.), Some(-6.)],
+            ..Default::default()
+        };
+        e.draft.delta[0][5] = -6.;
+        assert_eq!(e.uniform_target(), None);
+        e.live = true;
+        e.link_points();
+        assert_eq!(e.uniform_target(), Some(-24.));
+        e.draft.muted[0] = true;
+        assert_eq!(e.uniform_target(), None);
+        e.draft.muted[0] = false;
+        e.pending = Some(std::time::Instant::now());
+        assert!(
+            matches!(e.take_live(&ctx,&v),Some(crate::bluetooth::Command::Live(crate::kuba_profile::Mode::Anc,db)) if db == -24.)
+        );
+        assert!(e.take_live(&ctx, &v).is_none());
+        e.group = 1;
+        assert_eq!(e.uniform_target(), Some(-6.));
+        e.link_points();
+        v.connected = false;
+        assert!(e.take_live(&ctx, &v).is_none());
+        assert!(!e.live && e.pending.is_none());
+    }
+
     #[test]
     fn pointer_edits_one_group() {
         let ctx = egui::Context::default();

@@ -16,7 +16,7 @@ internal object Diagnostics {
         0x3E to ("ANC channel" to "01"),
         0x43 to ("Filter limit" to "0A")
     )
-    private const val FILTER_HASH = "ec85e9b8a0679382"
+    private const val FILTER_HASH = "3033b93cb5114f51"
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02X".format(it) }
 

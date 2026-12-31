@@ -6,6 +6,7 @@ use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontData, FontDefinitions, FontFamily, FontId, Id, Painter,
     Rect, Response, Sense, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType,
 };
+use mali2_inspector::language::text as t;
 
 const BG: Color32 = Color32::from_rgb(16, 14, 12);
 const SURFACE: Color32 = Color32::from_rgb(23, 21, 15);
@@ -23,6 +24,8 @@ pub enum Action {
     None,
     Send(Command),
     Auri,
+    /// Opens a page in the browser.
+    Open(String),
 }
 
 pub struct Art {
@@ -145,6 +148,19 @@ pub fn configure_fonts(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = BG;
     visuals.override_text_color = Some(INK);
+    visuals.selection.bg_fill = Color32::from_rgb(166, 134, 46);
+    visuals.extreme_bg_color = BG;
+    for (style, border) in [
+        (&mut visuals.widgets.inactive, BORDER),
+        (&mut visuals.widgets.hovered, SELECTED),
+        (&mut visuals.widgets.active, ACCENT),
+        (&mut visuals.widgets.open, ACCENT),
+    ] {
+        style.weak_bg_fill = CONNECT_BG;
+        style.bg_fill = Color32::from_rgb(74, 66, 46);
+        style.bg_stroke = egui::Stroke::new(1.0_f32, border);
+        style.rounding = egui::Rounding::same(6.);
+    }
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_visuals(visuals);
     ctx.style_mut(|style| {
@@ -157,6 +173,9 @@ pub fn configure_fonts(ctx: &egui::Context) {
         style
             .text_styles
             .insert(egui::TextStyle::Button, FontId::proportional(15.0));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, FontId::proportional(13.0));
     });
 }
 fn img(p: &Painter, rect: Rect, texture: &TextureHandle) {
@@ -357,6 +376,7 @@ fn pill(ui: &Ui, p: &Painter, art: &Art, layout: &Layout, r: Rect, mali: bool) -
 #[derive(Default)]
 pub struct Controls {
     pub studio: crate::studio::Studio,
+    pub video: Option<crate::video::Video>,
     recorder: crate::record::Recorder,
     audio: Option<crate::levels::Panel>,
     draft: [Option<String>; 2],
@@ -367,18 +387,39 @@ pub struct Controls {
     validation: String,
     body_height: f32,
     initial_scroll: Option<f32>,
+    pub tab: Tab,
+    sides: [[Option<String>; 2]; 2],
+    finder: crate::finder::Finder,
+    pub experimental: bool,
+    report: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Tab {
+    #[default]
+    Anc,
+    Transparency,
+    Equalizer,
+    Profiles,
 }
 
 impl Controls {
     pub fn preview_audio(&mut self) {
         self.audio = Some(crate::levels::Panel::preview());
     }
+    pub fn scroll_to(&mut self, offset: f32) {
+        self.initial_scroll = Some(offset);
+    }
+    /// App that is playing media in Windows now.
+    pub fn playing_app(&mut self) -> Option<String> {
+        self.audio.as_mut()?.playing_app()
+    }
     pub fn start_audio(&mut self, ctx: &egui::Context) {
         self.audio = Some(crate::levels::Panel::start(ctx));
     }
     pub fn advanced_preview() -> Self {
         Self {
-            initial_scroll: Some(900.),
+            initial_scroll: Some(420.),
             ..Self::default()
         }
     }
@@ -390,6 +431,15 @@ pub fn controls_height(compact: bool) -> f32 {
     } else {
         485.0
     }
+}
+
+pub(crate) fn gain_text(db: f64) -> String {
+    let mut s = format!("{db:.5}");
+    let min_len = s.len() - 3;
+    while s.len() > min_len && s.ends_with('0') {
+        s.pop();
+    }
+    s.replace('.', locale::decimal())
 }
 
 pub(crate) fn control_button(label: &str, selected: bool) -> egui::Button<'_> {
@@ -408,12 +458,38 @@ pub(crate) fn pill_button(ui: &mut Ui, label: &str, selected: bool) -> Response 
     ui.add(control_button(label, selected))
 }
 
+fn adjustment_guide(ui: &mut Ui) {
+    let id = egui::Id::new("adjustment-guide");
+    let mut open = ui.data(|d| d.get_temp(id).unwrap_or(false));
+    let name = t("O que muda no fone?", "What changes on the earbuds?");
+    ui.horizontal_wrapped(|ui| {
+        if pill_button(ui, name, open).clicked() {
+            open = !open;
+            ui.data_mut(|d| d.insert_temp(id, open));
+        }
+    });
+    if open {
+        for (name, info) in [
+            (t("Cancelamento · FF","Cancellation · FF"),t("O microfone externo capta o ruído. O ganho ajusta a intensidade do sinal de cancelamento em toda a faixa.","The outer microphone picks up noise. Gain adjusts the strength of cancellation across the whole range.")),
+            (t("Transparência","Transparency"),t("O ganho muda o nível de todo o som ambiente. Para reduzir apenas os graves seria preciso aplicar filtros específicos.","Gain changes the overall ambient level. Cutting bass alone requires individual filters.")),
+            (t("Realimentação e compensação","Feedback and compensation"),t("FB corrige o ruído residual no ouvido. CMP compensa possíveis perdas na música. O app não altera esses dois parâmetros.","FB corrects residual noise inside the ear. CMP compensates for possible music loss. The app does not change either setting.")),
+            (t("Modos e avisos","Modes and prompts"),t("O ciclo vale para o botão Alternar. Os toques no fone e os avisos de conexão continuam com a configuração de fábrica.","The cycle applies to the Switch button. Earbud gestures and connection prompts keep their original settings.")),
+            (t("Lembrar ajustes","Remember settings"),t("Com o app aberto, o último modo escolhido e os ganhos confirmados podem voltar na reconexão. As curvas e os projetos de EQ ficam no PC.","With the app open, reconnecting can restore the selected mode and verified gains. Curves and EQ designs stay on the PC.")),
+            (t("Microfone de chamadas","Call microphone"),t("O medidor mostra o sinal recebido pelo Windows. Os controles de ANC não regulam o ganho ou a redução de ruído da sua voz.","The meter shows the signal received by Windows. ANC controls do not adjust call microphone gain or voice noise reduction.")),
+        ]{
+            ui.colored_label(ACCENT,name);
+            ui.label(info);
+        }
+    }
+}
+
 fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
     if state.revision != view.gain_revision || !view.connected {
         state.revision = view.gain_revision;
         state.draft = [None, None];
         state.editing = None;
         state.validation.clear();
+        state.sides = Default::default();
     }
     let available = view.connected && !view.busy;
     ui.set_width(ui.max_rect().width());
@@ -449,82 +525,147 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
             }
         })
     });
+    if let Some(mode) = state.studio.mode_cycle(ui, view) {
+        *action = Action::Send(Command::Mode(mode));
+    }
     ui.separator();
-    ui.label(
-        egui::RichText::new(locale::strings().gains)
-            .monospace()
-            .color(MUTED),
-    );
-    ui.add_enabled_ui(available, |ui| {
-        for (i, label) in [locale::strings().gain_anc, locale::strings().gain_trans]
-            .into_iter()
-            .enumerate()
-        {
-            ui.horizontal_wrapped(|ui| {
-                ui.add_sized(
-                    [152., 34.],
-                    egui::Label::new(label).wrap_mode(egui::TextWrapMode::Extend),
-                );
-                let current = view.gains[i]
-                    .map(|value| format!("{value:.2}").replace('.', locale::decimal()));
-                let max = if i == 0 { 3.0 } else { 0.0 };
-                let parsed = |value: Option<&str>| {
-                    value.and_then(|value| value.trim().replace(',', ".").parse::<f64>().ok())
-                };
-                let visible = state.draft[i]
-                    .clone()
-                    .or_else(|| current.clone())
-                    .unwrap_or_else(|| "—".into());
-                if pill_button(ui, "−", false)
-                    .on_hover_text(locale::strings().decrease)
-                    .clicked()
-                {
-                    if let Some(value) = parsed(Some(visible.as_str())) {
-                        state.draft[i] = Some(
-                            format!("{:.2}", (value - 1.0).clamp(-30.0, max))
-                                .replace('.', locale::decimal()),
-                        );
-                    }
-                }
-                if state.editing == Some(i) {
-                    let value =
-                        state.draft[i].get_or_insert_with(|| current.clone().unwrap_or_default());
-                    let field = ui.add_sized(
-                        [84., 34.],
-                        egui::TextEdit::singleline(value).hint_text("dB"),
-                    );
-                    if state.focus_value {
-                        field.request_focus();
-                        state.focus_value = false;
-                    } else if field.lost_focus()
-                        || ui.input(|input| input.key_pressed(egui::Key::Enter))
-                    {
-                        state.editing = None;
-                    }
-                } else {
-                    let label = format!("{visible} dB");
-                    if pill_button(ui, &label, state.draft[i].is_some())
-                        .on_hover_text(locale::strings().edit)
-                        .clicked()
-                    {
-                        state.editing = Some(i);
-                        state.focus_value = true;
-                    }
-                }
-                if pill_button(ui, "+", false)
-                    .on_hover_text(locale::strings().increase)
-                    .clicked()
-                {
-                    let value = state.draft[i].as_deref().or(current.as_deref());
-                    if let Some(value) = parsed(value) {
-                        state.draft[i] = Some(
-                            format!("{:.2}", (value + 1.0).clamp(-30.0, max))
-                                .replace('.', locale::decimal()),
-                        );
-                    }
-                }
-            });
+    ui.horizontal_wrapped(|ui| {
+        let width = ((ui.available_width() - 27.) / 4.).max(104.);
+        for (tab, name) in [
+            (Tab::Anc, "ANC"),
+            (Tab::Transparency, locale::strings().trans),
+            (Tab::Equalizer, t("Equalização", "Equalizer")),
+            (Tab::Profiles, t("Perfis", "Profiles")),
+        ] {
+            let chosen = state.tab == tab;
+            let label = egui::RichText::new(name).color(if chosen { BG } else { INK });
+            let button = egui::Button::new(label)
+                .fill(if chosen { ACCENT } else { CONNECT_BG })
+                .stroke(egui::Stroke::new(
+                    1.0_f32,
+                    if chosen { ACCENT } else { BORDER },
+                ))
+                .rounding(17.);
+            if ui.add_sized([width, 42.], button).clicked() {
+                state.tab = tab;
+                state.studio.leave_editor();
+            }
         }
+    });
+    match state.tab {
+        Tab::Anc => {
+            gain_tab(ui, view, state, action, 0);
+            if let Some(command) = state.finder.show(ui, view) {
+                *action = Action::Send(command);
+            }
+            microphone(ui, view, state, action);
+        }
+        Tab::Transparency => gain_tab(ui, view, state, action, 1),
+        Tab::Equalizer => state.studio.editor(ui),
+        Tab::Profiles => {
+            let playing = state.playing_app();
+            if let Some(command) =
+                state
+                    .studio
+                    .profiles(ui, view, playing.as_deref(), &mut state.draft)
+            {
+                *action = Action::Send(command);
+            }
+        }
+    }
+    ui.separator();
+    media(ui, view, state, action);
+    ui.separator();
+    experimental(ui, view, state, action);
+    if let Some(command) = state.confirm {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(if matches!(command, Command::RestoreAll) {
+                locale::strings().restore_all_ask
+            } else {
+                locale::strings().restore_ask
+            });
+            if ui
+                .add_enabled(available, control_button(locale::strings().confirm, true))
+                .clicked()
+            {
+                *action = Action::Send(command);
+                state.confirm = None;
+            }
+            if pill_button(ui, locale::strings().cancel, false).clicked() {
+                state.confirm = None;
+            }
+        });
+    }
+    if !state.validation.is_empty() {
+        ui.colored_label(ACCENT, &state.validation);
+    }
+    if !view.message.is_empty() {
+        ui.colored_label(ACCENT, &view.message);
+    }
+}
+
+fn gain_tab(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action, i: usize) {
+    let available = view.connected && !view.busy;
+    crate::studio::title(ui, locale::strings().gains);
+    ui.add_enabled_ui(available, |ui| {
+        let label = [locale::strings().gain_anc, locale::strings().gain_trans][i];
+        ui.horizontal_wrapped(|ui| {
+            ui.add_sized(
+                [152., 34.],
+                egui::Label::new(label).wrap_mode(egui::TextWrapMode::Extend),
+            );
+            let current = view.gains[i].map(gain_text);
+            let max = if i == 0 { 3.0 } else { 0.0 };
+            let parsed = |value: Option<&str>| {
+                value.and_then(|value| value.trim().replace(',', ".").parse::<f64>().ok())
+            };
+            let visible = state.draft[i]
+                .clone()
+                .or_else(|| current.clone())
+                .unwrap_or_else(|| "—".into());
+            if pill_button(ui, "−", false)
+                .on_hover_text(locale::strings().decrease)
+                .clicked()
+            {
+                if let Some(value) = parsed(Some(visible.as_str())) {
+                    state.draft[i] = Some(gain_text((value - 1.0).clamp(-30.0, max)));
+                }
+            }
+            if state.editing == Some(i) {
+                let value =
+                    state.draft[i].get_or_insert_with(|| current.clone().unwrap_or_default());
+                let field = ui.add_sized(
+                    [104., 34.],
+                    egui::TextEdit::singleline(value).hint_text("dB"),
+                );
+                if state.focus_value {
+                    field.request_focus();
+                    state.focus_value = false;
+                } else if field.lost_focus()
+                    || ui.input(|input| input.key_pressed(egui::Key::Enter))
+                {
+                    state.editing = None;
+                }
+            } else {
+                let label = format!("{visible} dB");
+                if pill_button(ui, &label, state.draft[i].is_some())
+                    .on_hover_text(locale::strings().edit)
+                    .clicked()
+                {
+                    state.editing = Some(i);
+                    state.focus_value = true;
+                }
+            }
+            if pill_button(ui, "+", false)
+                .on_hover_text(locale::strings().increase)
+                .clicked()
+            {
+                let value = state.draft[i].as_deref().or(current.as_deref());
+                if let Some(value) = parsed(value) {
+                    state.draft[i] = Some(gain_text((value + 1.0).clamp(-30.0, max)));
+                }
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(state.draft.iter().any(Option::is_some), |ui| {
                 if pill_button(ui, locale::strings().apply, true).clicked() {
@@ -550,30 +691,53 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
             if pill_button(ui, locale::strings().restore, false).clicked() {
                 state.confirm = Some(Command::RestoreGains);
             }
-            if pill_button(ui, locale::strings().curves, false).clicked() {
-                *action = Action::Send(Command::Advanced("curvas-anc"));
+        });
+        crate::studio::title(ui, t("Ganho por lado", "Gain per side"));
+        ui.horizontal_wrapped(|ui| {
+            for (side, name) in [t("Esquerdo", "Left"), t("Direito", "Right")]
+                .into_iter()
+                .enumerate()
+            {
+                ui.label(name);
+                let mut value = state.sides[i][side].clone().unwrap_or_else(|| {
+                    view.sides[i].map_or(String::new(), |pair| gain_text(pair[side]))
+                });
+                let field = egui::TextEdit::singleline(&mut value)
+                    .hint_text("dB")
+                    .margin(vec2(10., 6.))
+                    .vertical_align(egui::Align::Center);
+                if ui.add_sized([104., 34.], field).changed() {
+                    state.sides[i][side] = Some(value);
+                }
+            }
+            if pill_button(ui, t("Aplicar lados", "Apply sides"), false).clicked() {
+                state.validation.clear();
+                let max = if i == 0 { 3.0 } else { 0.0 };
+                let read = |side: usize| match &state.sides[i][side] {
+                    Some(text) => text.trim().replace(',', ".").parse::<f64>().ok(),
+                    None => view.sides[i].map(|pair| pair[side]),
+                };
+                match read(0).zip(read(1)) {
+                    Some((l, r)) if [l, r].iter().all(|v| (-30.0..=max).contains(v)) => {
+                        let mut values = [None; 2];
+                        values[i] = Some([l, r]);
+                        *action = Action::Send(Command::Sides(values, false));
+                    }
+                    _ => state.validation = format!("{} {max} dB.", locale::strings().gain_range),
+                }
             }
         });
     });
-    ui.separator();
-    ui.add_enabled_ui(available, |ui| {
-        state.studio.profiles(ui, view, &mut state.draft)
-    });
-    if pill_button(
-        ui,
-        mali2_inspector::language::text(
-            "Equalizador musical  ·  10 bandas",
-            "Music EQ  ·  10 bands",
-        ),
-        true,
-    )
-    .clicked()
-    {
-        state.studio.open = true;
-    }
+    ui.small(t(
+        "Aceita até 5 casas decimais. Confirme no ouvido qual lado muda.",
+        "Up to 5 decimal places. Confirm by ear which side changes.",
+    ));
+}
+
+fn microphone(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
     if let Some(panel) = state.audio.as_mut() {
         ui.label(
-            egui::RichText::new(mali2_inspector::language::text("MICROFONE", "MICROPHONE"))
+            egui::RichText::new(t("MICROFONE (EXPERIMENTAL)", "MICROPHONE (EXPERIMENTAL)"))
                 .monospace()
                 .color(MUTED),
         );
@@ -594,117 +758,95 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                 }
             });
     }
-    for (group, buttons) in [
-        (
-            locale::strings().media,
-            &[
-                (locale::strings().track, "media", false),
-                (locale::strings().previous, "prev", false),
-                ("Play/Pause", "toggle", false),
-                (locale::strings().next, "next", false),
-                ("Volume −", "volume-down", false),
-                ("Volume +", "volume-up", false),
-            ][..],
-        ),
-        (
-            locale::strings().diagnostic,
-            &[
-                (locale::strings().read, "ganhos", true),
-                (locale::strings().info, "info", true),
-                (locale::strings().refresh, "battery", true),
-                (locale::strings().export, "exportar-anc", true),
-            ][..],
-        ),
-    ] {
-        ui.label(egui::RichText::new(group).monospace().color(MUTED));
-        if group == locale::strings().media {
-            if let Some(panel) = state.audio.as_mut() {
-                egui::Frame::none()
-                    .fill(BG)
-                    .rounding(16.)
-                    .inner_margin(14.)
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing = vec2(10., 8.);
-                        ui.horizontal_wrapped(|ui| {
-                            for (id, tip) in [
-                                ("prev", locale::strings().previous),
-                                ("toggle", "Play / Pause"),
-                                ("next", locale::strings().next),
-                            ] {
-                                let (r, hit) =
-                                    ui.allocate_exact_size(vec2(40., 40.), Sense::click());
-                                let c = r.center();
-                                let p = ui.painter();
-                                let primary = id == "toggle";
-                                p.circle_filled(
-                                    c,
-                                    19.,
-                                    if primary {
-                                        ACCENT
-                                    } else if hit.hovered() {
-                                        BORDER
-                                    } else {
-                                        CONNECT_BG
-                                    },
+}
+
+fn media(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
+    ui.label(
+        egui::RichText::new(locale::strings().media)
+            .monospace()
+            .color(MUTED),
+    );
+    if let Some(panel) = state.audio.as_mut() {
+        egui::Frame::none()
+            .fill(BG)
+            .rounding(16.)
+            .inner_margin(14.)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing = vec2(10., 8.);
+                ui.horizontal_wrapped(|ui| {
+                    for (id, tip) in [
+                        ("prev", locale::strings().previous),
+                        ("toggle", "Play / Pause"),
+                        ("next", locale::strings().next),
+                    ] {
+                        let (r, hit) = ui.allocate_exact_size(vec2(40., 40.), Sense::click());
+                        let c = r.center();
+                        let p = ui.painter();
+                        let primary = id == "toggle";
+                        p.circle_filled(
+                            c,
+                            19.,
+                            if primary {
+                                ACCENT
+                            } else if hit.hovered() {
+                                BORDER
+                            } else {
+                                CONNECT_BG
+                            },
+                        );
+                        let color = if primary { BG } else { INK };
+                        if primary && panel.playing() {
+                            for x in [-4., 4.] {
+                                p.rect_filled(
+                                    Rect::from_center_size(c + vec2(x, 0.), vec2(4., 14.)),
+                                    1.,
+                                    color,
                                 );
-                                let color = if primary { BG } else { INK };
-                                if primary && panel.playing() {
-                                    for x in [-4., 4.] {
-                                        p.rect_filled(
-                                            Rect::from_center_size(c + vec2(x, 0.), vec2(4., 14.)),
-                                            1.,
-                                            color,
-                                        );
-                                    }
-                                } else {
-                                    let d = if id == "prev" { -1. } else { 1. };
-                                    let a = c + vec2(if primary { 2. } else { -d }, 0.);
-                                    p.add(egui::Shape::convex_polygon(
-                                        vec![
-                                            a + vec2(-5. * d, -7.),
-                                            a + vec2(6. * d, 0.),
-                                            a + vec2(-5. * d, 7.),
-                                        ],
-                                        color,
-                                        egui::Stroke::NONE,
-                                    ));
-                                    if !primary {
-                                        p.rect_filled(
-                                            Rect::from_center_size(
-                                                c + vec2(7. * d, 0.),
-                                                vec2(2., 14.),
-                                            ),
-                                            1.,
-                                            color,
-                                        );
-                                    }
-                                }
-                                hit.widget_info(|| {
-                                    WidgetInfo::labeled(WidgetType::Button, !view.busy, tip)
-                                });
-                                if hit.on_hover_text(tip).clicked() && !view.busy {
-                                    *action = Action::Send(Command::Advanced(id));
-                                }
                             }
-                            if pill_button(ui, locale::strings().track, false).clicked()
-                                && !view.busy
-                            {
-                                *action = Action::Send(Command::Advanced("media"));
+                        } else {
+                            let d = if id == "prev" { -1. } else { 1. };
+                            let a = c + vec2(if primary { 2. } else { -d }, 0.);
+                            p.add(egui::Shape::convex_polygon(
+                                vec![
+                                    a + vec2(-5. * d, -7.),
+                                    a + vec2(6. * d, 0.),
+                                    a + vec2(-5. * d, 7.),
+                                ],
+                                color,
+                                egui::Stroke::NONE,
+                            ));
+                            if !primary {
+                                p.rect_filled(
+                                    Rect::from_center_size(c + vec2(7. * d, 0.), vec2(2., 14.)),
+                                    1.,
+                                    color,
+                                );
                             }
+                        }
+                        hit.widget_info(|| {
+                            WidgetInfo::labeled(WidgetType::Button, !view.busy, tip)
                         });
-                        panel.show(ui);
-                    });
-                continue;
-            }
-        }
+                        if hit.on_hover_text(tip).clicked() && !view.busy {
+                            *action = Action::Send(Command::Advanced(id));
+                        }
+                    }
+                    if pill_button(ui, locale::strings().track, false).clicked() && !view.busy {
+                        *action = Action::Send(Command::Advanced("media"));
+                    }
+                });
+                panel.show(ui);
+            });
+    } else {
         ui.horizontal_wrapped(|ui| {
-            for &(name, id, needs_device) in buttons {
+            for (name, id) in [
+                (locale::strings().track, "media"),
+                (locale::strings().previous, "prev"),
+                ("Play/Pause", "toggle"),
+                (locale::strings().next, "next"),
+            ] {
                 if ui
-                    .add_enabled(
-                        !view.busy && (view.connected || !needs_device),
-                        control_button(name, false),
-                    )
+                    .add_enabled(!view.busy, control_button(name, false))
                     .clicked()
                 {
                     *action = Action::Send(Command::Advanced(id));
@@ -712,6 +854,121 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
             }
         });
     }
+    if pill_button(ui, t("Ver Mali 2 em 3D", "View Mali 2 in 3D"), false).clicked() {
+        state.video = Some(crate::video::Video::new());
+    }
+}
+
+fn experimental(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
+    if let Some(report) = &view.report {
+        state.report = Some(report.clone());
+    }
+    let open = egui::Button::new("Experimental")
+        .fill(CONNECT_BG)
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            if state.experimental { ACCENT } else { BORDER },
+        ))
+        .rounding(17.);
+    if ui.add_sized([ui.available_width(), 42.], open).clicked() {
+        state.experimental = !state.experimental;
+    }
+    if !state.experimental {
+        return;
+    }
+    let available = view.connected && !view.busy;
+    state.studio.tray_options(ui);
+    crate::studio::title(ui, locale::strings().diagnostic);
+    ui.label(t(
+        "Confere conexão, ganhos, filtros e modos, e compara com a unidade de referência. Troca de modo durante o teste.",
+        "Checks connection, gains, filters and modes, and compares them with the reference unit. It switches modes during the test.",
+    ));
+    ui.horizontal_wrapped(|ui| {
+        for (name, id, needs_device) in [
+            (
+                t("Diagnóstico completo", "Full diagnostics"),
+                "diagnostico",
+                false,
+            ),
+            (locale::strings().read, "ganhos", true),
+            (locale::strings().info, "info", true),
+            (locale::strings().refresh, "battery", true),
+            (locale::strings().export, "exportar-anc", true),
+        ] {
+            if ui
+                .add_enabled(
+                    !view.busy && (view.connected || !needs_device),
+                    control_button(name, false),
+                )
+                .clicked()
+            {
+                *action = Action::Send(Command::Advanced(id));
+            }
+        }
+    });
+    if let Some(report) = &state.report {
+        egui::Frame::none()
+            .fill(BG)
+            .rounding(12.)
+            .inner_margin(12.)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.monospace(report);
+            });
+    }
+    ui.horizontal_wrapped(|ui| {
+        let problem = state.report.as_deref();
+        if ui
+            .add_enabled(
+                problem.is_some(),
+                control_button(t("Enviar como problema", "Send as a problem"), false),
+            )
+            .clicked()
+        {
+            *action = Action::Open(crate::report::address(
+                t("[Problema] Mali 2", "[Problem] Mali 2"),
+                view,
+                problem,
+                state.studio.shared_curve(),
+            ));
+        }
+        if pill_button(
+            ui,
+            t("Compartilhar minha configuração", "Share my setup"),
+            false,
+        )
+        .clicked()
+        {
+            *action = Action::Open(crate::report::address(
+                t("[Configuração] Mali 2", "[Setup] Mali 2"),
+                view,
+                None,
+                state.studio.shared_curve(),
+            ));
+        }
+    });
+    ui.small(t(
+        "Abre o GitHub já preenchido. Nada é enviado antes de você revisar e confirmar lá.",
+        "Opens GitHub already filled in. Nothing is sent before you review and confirm there.",
+    ));
+    crate::studio::title(ui, t("Vozes do fone", "Earbud voices"));
+    ui.label(t(
+        "Trocar o modo pelo app ou pela bandeja não toca voz. A voz do toque no fone e o volume dela ficam gravados no firmware, e o Mali 2 atual não aceita mudar isso pelo computador.",
+        "Switching modes in the app or tray plays no voice. The voice for touches on the earbuds and its volume are stored in the firmware, and the current Mali 2 does not accept changes from the computer.",
+    ));
+    crate::studio::title(ui, locale::strings().curves);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(
+                available,
+                control_button(t("Abrir curvas", "Open curves"), false),
+            )
+            .clicked()
+        {
+            *action = Action::Send(Command::Advanced("curvas-anc"));
+        }
+    });
+    adjustment_guide(ui);
     ui.separator();
     if ui
         .add_enabled(
@@ -721,31 +978,6 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
         .clicked()
     {
         state.confirm = Some(Command::RestoreAll);
-    }
-    if let Some(command) = state.confirm {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(if matches!(command, Command::RestoreAll) {
-                locale::strings().restore_all_ask
-            } else {
-                locale::strings().restore_ask
-            });
-            if ui
-                .add_enabled(available, control_button(locale::strings().confirm, true))
-                .clicked()
-            {
-                *action = Action::Send(command);
-                state.confirm = None;
-            }
-            if pill_button(ui, locale::strings().cancel, false).clicked() {
-                state.confirm = None;
-            }
-        });
-    }
-    if !state.validation.is_empty() {
-        ui.colored_label(ACCENT, &state.validation);
-    }
-    if !view.message.is_empty() {
-        ui.colored_label(ACCENT, &view.message);
     }
 }
 
@@ -975,7 +1207,7 @@ mod tests {
         let mut action = Action::None;
         let output = ctx.run(
             egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(width, 1200.))),
+                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(width, 3000.))),
                 events,
                 ..Default::default()
             },
@@ -1003,18 +1235,42 @@ mod tests {
     }
 
     #[test]
+    fn gain_labels_preserve_fine_edits() {
+        for (value, expected) in [
+            (-1.00001, "-1.00001"),
+            (-19.00001, "-19.00001"),
+            (-18., "-18.00"),
+            (-13.123, "-13.123"),
+        ] {
+            assert_eq!(gain_text(value).replace(',', "."), expected);
+        }
+    }
+
+    #[test]
     fn advanced_buttons_fit_without_breaking_words() {
         for width in [288., 390., 460., 760.] {
             let ctx = egui::Context::default();
             configure_fonts(&ctx);
+            for tab in [Tab::Anc, Tab::Transparency, Tab::Equalizer, Tab::Profiles] {
+                let mut state = Controls {
+                    tab,
+                    experimental: true,
+                    ..Default::default()
+                };
+                let (frame, _) = control_frame(&ctx, &View::default(), &mut state, width, vec![]);
+                for label in [t("Perfis", "Profiles"), "Experimental"] {
+                    assert!(
+                        control_label(&frame, label).right() < width,
+                        "{label} {width}"
+                    );
+                }
+            }
             let mut state = Controls::default();
             let (frame, _) = control_frame(&ctx, &View::default(), &mut state, width, vec![]);
             for label in [
                 locale::strings().previous,
                 "Play/Pause",
                 locale::strings().next,
-                "Volume −",
-                "Volume +",
             ] {
                 assert!(
                     control_label(&frame, label).right() < width,
@@ -1033,7 +1289,10 @@ mod tests {
             gains: [Some(-18.), Some(-6.)],
             ..View::default()
         };
-        let mut state = Controls::default();
+        let mut state = Controls {
+            experimental: true,
+            ..Default::default()
+        };
         let mut click = |name| {
             let (frame, _) = control_frame(&ctx, &view, &mut state, 460., vec![]);
             let pos = control_label(&frame, name).center();
@@ -1063,6 +1322,13 @@ mod tests {
         ] {
             assert!(matches!(click(label), Action::Send(Command::Mode(mode)) if mode == expected));
         }
+        assert!(matches!(
+            click(mali2_inspector::language::text(
+                "Ver Mali 2 em 3D",
+                "View Mali 2 in 3D"
+            )),
+            Action::None
+        ));
         assert!(matches!(click("+"), Action::None));
         assert!(
             matches!(click(locale::strings().apply), Action::Send(Command::Apply([Some(value), None])) if value == -17.)
@@ -1070,15 +1336,13 @@ mod tests {
         for (label, command) in [
             (locale::strings().read, "ganhos"),
             (locale::strings().info, "info"),
-            (locale::strings().curves, "curvas-anc"),
+            (t("Abrir curvas", "Open curves"), "curvas-anc"),
             (locale::strings().refresh, "battery"),
             (locale::strings().export, "exportar-anc"),
             (locale::strings().track, "media"),
             (locale::strings().previous, "prev"),
             ("Play/Pause", "toggle"),
             (locale::strings().next, "next"),
-            ("Volume −", "volume-down"),
-            ("Volume +", "volume-up"),
         ] {
             assert!(matches!(click(label), Action::Send(Command::Advanced(id)) if id == command));
         }

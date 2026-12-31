@@ -111,8 +111,8 @@ details.audioTools{padding:12px 0;min-width:0}
 .gain-limits .act{min-height:42px;padding-inline:8px}
 
 /* Areas */
-.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:12px 0;border-top:1px solid var(--rule);position:sticky;top:0;z-index:2;background:var(--surface)}
-.controls .tabs .act{min-width:0;min-height:44px;padding:6px 2px;font-size:clamp(11px,3.4vw,14px)}
+.tabs{display:flex;gap:6px;padding:12px 0;border-top:1px solid var(--rule);position:sticky;top:0;z-index:2;background:var(--surface)}
+.controls .tabs .act{flex:1 1 auto;min-width:0;min-height:44px;padding:6px 3px;font-size:clamp(11px,3.3vw,14px)}
 .controls .act[aria-selected=true]{border-color:var(--accent);background:var(--accent);color:var(--bg);font-weight:700}
 .tab>section:first-child{border-top:0;padding-top:4px}
 .controls section h3:not(:first-child){margin-top:22px}
@@ -125,7 +125,9 @@ details.audioTools{padding:12px 0;min-width:0}
 .big-value{display:block;font:700 26px/1.3 var(--mono);color:var(--accent)}
 .rule{padding:10px 0;border-top:1px solid var(--rule)}.rule select{flex:1 1 120px}
 #autoRules .mixRow{margin:6px 0 0}
-.fold{margin-top:14px}.fold summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer}.fold summary::-webkit-details-marker{display:none}
+.fold{margin-top:14px}section>.fold:only-child{margin-top:0}
+.controls #experimentalButton{display:flex;justify-content:center;min-height:46px}.controls #experimental[open]>summary{color:var(--accent);border-color:var(--accent);margin-bottom:14px}
+.fold summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer}.fold summary::-webkit-details-marker{display:none}
 .controls .audioTools .fold summary{padding:7px 12px;color:var(--ink);font-weight:400}.controls .audioTools .fold[open] summary{color:var(--accent);border-color:var(--accent)}
 textarea{width:100%;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--ink);padding:9px;font:13px var(--mono);resize:vertical}
 /* Equalizer */
@@ -176,6 +178,7 @@ body.phone{max-width:none}
 <div class="device-info"><span><span data-text="battery"></span> <b id="battery">—</b></span><span><span data-text="mode"></span> <b class="mode-state" id="mode" data-text="notConnected"></b></span></div>
 <div class="controls">
 <section><div class="compact-row mode-heading"><h3 class="mono-label" data-text="modes"></h3><label class="cache-toggle" data-hint="rememberHint"><input id="remember-settings" type="checkbox"><span data-text="remember"></span></label></div><div class="mode-options" data-modes></div></section>
+<div>
 <nav class="tabs" id="tabs" role="tablist"></nav>
 <div class="tab" id="tab-anc">
 <section id="ancGain"><h3 class="mono-label" data-text="gains"></h3>
@@ -192,17 +195,6 @@ body.phone{max-width:none}
 </div>
 <div class="tab" id="tab-eq" hidden><section class="audioTools" id="equalizer"></section></div>
 <div class="tab" id="tab-profiles" hidden><section id="gainBank"></section><section id="autoProfile"></section></div>
-<div class="tab" id="tab-device" hidden>
-<section id="panelOptions"></section>
-<section id="fullCheck"></section>
-<section aria-labelledby="diagnostico">
-<h3 class="mono-label" id="diagnostico" data-text="diagnostic"></h3>
-<div class="compact-row"><button class="act" data-command="ganhos" type="button" data-text="read"></button><button class="act" data-command="info" type="button" data-text="info"></button><button class="act" data-command="exportar-anc" type="button" data-text="export"></button></div>
-<div id="device-result" class="device-result" role="status" hidden></div>
-</section>
-<section id="voices"></section>
-<section class="audioTools" id="ancBank"></section>
-<section><button class="act" id="restore-all" type="button" data-text="restoreAll"></button></section>
 </div>
 <section aria-labelledby="midia">
 <h3 class="mono-label" id="midia" data-text="media"></h3>
@@ -219,6 +211,17 @@ body.phone{max-width:none}
   <div class="media-volume"><button class="act" data-command="volume-down" type="button" data-label="down">−</button><input id="media-volume" type="range" min="0" max="100" value="0" disabled><button class="act" data-command="volume-up" type="button" data-label="up">+</button></div>
 </div>
 </section>
+<section><details class="fold" id="experimental"><summary class="act" id="experimentalButton"></summary>
+<section id="panelOptions"></section>
+<section aria-labelledby="diagnostico"><h3 class="mono-label" id="diagnostico" data-text="diagnostic"></h3>
+<div id="fullCheck"></div>
+<div class="compact-row"><button class="act" data-command="ganhos" type="button" data-text="read"></button><button class="act" data-command="info" type="button" data-text="info"></button><button class="act" data-command="exportar-anc" type="button" data-text="export"></button></div>
+<div id="device-result" class="device-result" role="status" hidden></div>
+</section>
+<section id="voices"></section>
+<section class="audioTools" id="ancBank"></section>
+<section><button class="act" id="restore-all" type="button" data-text="restoreAll"></button></section>
+</details></section>
 <p class="message" id="message" role="status"></p>
 </div></div></div></main>
 </div>

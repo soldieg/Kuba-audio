@@ -1,14 +1,71 @@
-# Estúdio de áudio do Mali 2
+# Funções do Kuba Audio
 
-## O que muda no fone
+Vale para Android 1.3.0 Beta 10 e Windows 0.3.0 Beta 1. As funções marcadas como experimentais e o uso com o fone real ainda precisam de validação.
 
-O editor musical mantém dois ajustes A/B e presets locais. Para trocar uma curva entre Windows e Android, exporte os dez valores em JSON e importe o texto no outro aplicativo. A curva plana é `[0,0,0,0,0,0,0,0,0,0]`. Cada valor representa um ganho inteiro de −12 a +12 dB, dos graves aos agudos. A edição não processa o áudio em reprodução. A escrita do EQ musical no DSP continua indisponível.
+## Organização da tela
 
-Os quatro perfis de ANC e transparência guardam pares de ganhos. Selecionar um perfil prepara os valores. Confira os dois ganhos antes de aplicar. O histórico guarda até 12 pares e não serve como backup do firmware. A curva dos filtros é uma prévia local. Sua escala horizontal indica a frequência dividida pela taxa de amostragem do filtro. Converter para Hz exige conhecer essa taxa.
+Quatro botões: **ANC**, **Transparência**, **Equalização** e **Perfis**. Abaixo deles ficam os controles de **mídia**. No fim, o botão **Experimental** reúne diagnóstico, vozes do fone, curvas de ANC, opções de acesso rápido e **Restaurar tudo**.
 
-## Comparar o microfone
+## Conexão e modos
 
-Grave cinco segundos para referência. Mantenha entrada, posição e distância. Repita o mesmo som e compare nível médio, pico e espectro. Os valores em dBFS medem o sinal digital. Eles não medem diretamente a pressão sonora dentro do ouvido. Verifique a entrada indicada pelo sistema. O Android pode usar o microfone do telefone. A gravação fica em memória e não alimenta o ANC.
+- O aplicativo conecta quando o fone aparece no sistema. No Android, tocar em **Conectado** desconecta.
+- **Lembrar ajustes** devolve o último modo escolhido e os ganhos confirmados na reconexão. É preciso que o aplicativo ou o painel de notificação esteja ativo.
+- A **sequência** define quais modos o botão de alternar usa e em que ordem. Ela não muda o toque no fone.
+
+## ANC e transparência
+
+- O ganho aceita até cinco casas decimais. Cancelamento vai de −30 a +3 dB. Transparência vai de −30 a 0 dB.
+- **Ganho por lado** muda esquerdo e direito separados.
+- **Achar o melhor ganho** percorre uma faixa em passos. Pare quando o ruído sumir mais. **Cancelar** devolve o valor anterior.
+- O teste de microfone compara o sinal que chega ao celular ou computador. Ele mede o sinal digital, não a pressão dentro do ouvido, e o sistema pode escolher outro microfone.
+
+## Equalização
+
+O equalizador muda o som no celular ou no computador antes de chegar ao fone. Nada é gravado no fone.
+
+| Recurso | Descrição |
+| --- | --- |
+| Bandas | 10, 15 ou 31, de −12 a +12 dB |
+| Lados | Dois juntos, esquerdo ou direito |
+| Desenhar | Fica travado até você ligar, para não mudar a curva sem querer |
+| Desfazer e refazer | Voltam cada mudança |
+| Presets | Podem ser gravados por cima. **Padrão** devolve o original de fábrica |
+| JSON | Copia a curva entre Android, Windows e outras pessoas |
+| Curva base | Importa uma curva de referência. Sem importação, a base é 0 dB |
+| Teste auditivo | Toca tons por lado e sugere um ajuste. Não é exame médico |
+
+Não foi encontrada uma medição pública da resposta de frequência do Mali 2. Por isso o aplicativo não mostra uma curva de fábrica inventada.
+
+**No Android 9 ou superior**, o aplicativo usa o efeito global do sistema. O Google considera esse recurso obsoleto e alguns celulares podem recusá-lo. A tela informa quando isso acontece. O volume de entrada baixa no mesmo valor do maior reforço, para evitar distorção.
+
+**No Windows**, o equalizador usa o [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), um programa gratuito que precisa ser instalado à parte. Na instalação, marque o Mali 2 e reinicie o computador. O Kuba Audio grava somente o arquivo `kuba_mali2.txt` e acrescenta uma linha ao `config.txt`, com cópia do original em `config.antes-do-kuba.txt`.
+
+## Perfis
+
+- Quatro perfis guardam modo e ganhos: Escritório, Rua, Academia e Transporte.
+- O histórico guarda os últimos ganhos. Escolher um item prepara o valor. Ele só vai ao fone quando você aplica.
+- **Perfil automático:** ligue um aplicativo a um perfil de ganhos, a um equalizador ou aos dois. Quando o aplicativo para de tocar, o ajuste anterior volta. No Android, o recurso pede acesso às notificações para saber qual aplicativo está tocando.
+
+## Acesso rápido
+
+| Plataforma | Recurso |
+| --- | --- |
+| Android | Widget na tela inicial, painel na notificação e botão nas configurações rápidas |
+| Windows | Ícone perto do relógio, com modos, perfis e equalizador. Atalhos Ctrl+Alt+M e Ctrl+Alt+E, desligados de fábrica |
+
+## Diagnóstico
+
+**Diagnóstico completo** confere conexão, ganhos, filtros e modos, e compara com a unidade de referência. Durante o teste, o modo muda.
+
+**Enviar como problema** e **Compartilhar minha configuração** abrem uma Issue do GitHub já preenchida. Nada é enviado antes de você revisar e confirmar no site. Uma Issue é pública.
+
+## Vozes do fone
+
+Trocar o modo pelo aplicativo não toca voz. A voz do toque no fone, o volume dela e os avisos de conexão ficam no firmware. Não há comando conhecido para mudar isso.
+
+## Curvas de ANC
+
+As curvas são experimentais. A edição é uma prévia no aplicativo e não grava os filtros no fone. Veja [todas as funções conhecidas do fone](FUNCOES-DO-FONE.md).
 
 ## Validação local
 

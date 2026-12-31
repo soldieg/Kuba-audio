@@ -273,7 +273,9 @@ const pagePath = path.resolve(
       await page.click('#apply');
       assert.deepEqual(await take(), [{ action: 'apply', value: { anc: -18, trans: -6 } }]);
 
-      await openTab('device');
+      assert.deepEqual(await page.locator('#tabs button').evaluateAll((all) => all.map((b) => b.dataset.tab)), ['anc', 'trans', 'eq', 'profiles']);
+      assert(!(await page.isVisible('#runCheck')));
+      await page.click('#experimentalButton');
       await page.click('#hideIcon');
       assert.deepEqual(await take(), [{ action: 'panel', value: { show: true, hideIcon: true } }]);
       await page.click('#runCheck');
@@ -297,7 +299,7 @@ const pagePath = path.resolve(
       assert(await auto.isDisabled());
       await page.evaluate(() => window.kubaMic({ state: 'noRoute' }));
       assert(await auto.isEnabled());
-      for (const name of ['anc', 'trans', 'eq', 'profiles', 'device']) {
+      for (const name of ['anc', 'trans', 'eq', 'profiles']) {
         await openTab(name);
         for (const width of [320, 390, 700, 1100]) {
           await page.setViewportSize({ width, height: 850 });

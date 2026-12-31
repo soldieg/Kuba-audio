@@ -239,7 +239,13 @@ pub fn panel(address: u64) -> Result<()> {
 }
 
 /// UI metering uses Windows endpoints only. No samples are captured or retained.
-pub fn stereo_level(set:Option<f32>)->Result<(f32,bool)> {
+pub fn stereo_level()->Result<(f32,bool,bool)> {
+    mali_volume(None)
+}
+
+pub enum VolumeEdit { Percent(u8), Step(i8) }
+
+pub fn mali_volume(edit:Option<VolumeEdit>)->Result<(f32,bool,bool)> {
     unsafe {CoInitializeEx(None,COINIT_MULTITHREADED).ok()?;}
     let _com=Com;
     unsafe {
@@ -255,11 +261,16 @@ pub fn stereo_level(set:Option<f32>)->Result<(f32,bool)> {
         }
         let [device]=targets.as_slice() else{return Err("Mali 2 stereo unavailable".into())};
         let volume:IAudioEndpointVolume=device.Activate(CLSCTX_ALL,None)?;
-        if let Some(v)=set {
-            if !(0.0..=1.0).contains(&v){return Err("Invalid level".into())}
-            volume.SetMasterVolumeLevelScalar(v,null())?;
+        let default = system.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+        let is_default = name(&default)? == name(device)?;
+        if let Some(action) = edit {
+            let value = match action {
+                VolumeEdit::Percent(p) => f32::from(p.min(100))/100.,
+                VolumeEdit::Step(step) => (volume.GetMasterVolumeLevelScalar()? + f32::from(step)/100.).clamp(0.,1.),
+            };
+            volume.SetMasterVolumeLevelScalar(value,null())?;
         }
-        Ok((volume.GetMasterVolumeLevelScalar()?,volume.GetMute()?.as_bool()))
+        Ok((volume.GetMasterVolumeLevelScalar()?,volume.GetMute()?.as_bool(),is_default))
     }
 }
 pub fn mic_level()->Result<(String,f32,Option<f32>)>{input_level(false)}
@@ -293,3 +304,16 @@ pub fn now_playing()->Option<(String,String,bool)>{
     Some((props.Title().ok()?.to_string(),props.Artist().unwrap_or_default().to_string(),playing))
 }
 
+/// Identifier of the first app that is playing media now, such as "Spotify.exe".
+pub fn playing_app() -> Option<String> {
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()? };
+    let _com = Com;
+    let sessions = MediaManager::RequestAsync().ok()?.join().ok()?.GetSessions().ok()?;
+    sessions
+        .into_iter()
+        .find(|session| {
+            session.GetPlaybackInfo().and_then(|info| info.PlaybackStatus()).ok() == Some(Playback::Playing)
+        })
+        .and_then(|session| session.SourceAppUserModelId().ok())
+        .map(|app| app.to_string())
+}

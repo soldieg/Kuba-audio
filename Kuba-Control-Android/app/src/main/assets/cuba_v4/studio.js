@@ -194,10 +194,9 @@
   let tab = 'anc';
   const tabButtons = [
     ['anc', 'ANC'],
-    ['trans', tx('Transp.', 'Transp.')],
-    ['eq', 'EQ'],
+    ['trans', t.trans],
+    ['eq', tx('Equalização', 'Equalizer')],
     ['profiles', tx('Perfis', 'Profiles')],
-    ['device', tx('Fone', 'Earbuds')],
   ].map(([key, name]) => {
     const b = btn(el('tabs'), name, () => openTab(key));
     b.dataset.tab = key;
@@ -213,7 +212,6 @@
     const home = { anc: 'ancGain', trans: 'transGain' }[key];
     if (home) el(home).append(el('gainActions'));
     if (key === 'eq') draw();
-    if (key === 'device') plot();
     if (key === 'anc') window.kubaMic(last);
   }
 
@@ -532,8 +530,11 @@
     }
   }
 
+  const experimental = el('experimental');
+  el('experimentalButton').textContent = 'Experimental';
+  experimental.ontoggle = () => plot();
   const filters = el('ancBank');
-  title(filters, tx('Curvas de ANC no fone (experimental, em testes)', 'Earbud ANC curves (experimental, in testing)'));
+  title(filters, tx('Curvas de ANC no fone (em testes)', 'Earbud ANC curves (in testing)'));
   label(
     filters,
     tx(
@@ -571,7 +572,7 @@
   };
   const detail = label(panel, '');
   Object.assign(delta, { type: 'range', min: -6, max: 6, step: 0.1 });
-  delta.setAttribute('aria-label', 'Δ dB');
+  delta.setAttribute('aria-label', tx('Mudança em dB', 'Change in dB'));
   const clone = (a) => a.map((v) => v.slice());
   function snapshot() {
     undoCurve.push(clone(edits));
@@ -602,7 +603,7 @@
     plot();
   });
   function plot() {
-    if (!curves || tab !== 'device') return;
+    if (!curves || !experimental.open) return;
     groupsBtns.forEach((b, i) => b.classList.toggle('gold', i === group));
     const original = curves[group],
       values = edits[group];
@@ -653,8 +654,6 @@
       base.toFixed(2) +
       ' → ' +
       (base + values[point]).toFixed(2) +
-      ' dB · Δ ' +
-      values[point].toFixed(1) +
       ' dB';
   }
   plotArea.onpointerdown = (e) => {
@@ -1307,7 +1306,7 @@
       ' dBFS' +
       (d.peak >= -0.1 ? tx(' • saturação', ' • clipping') : '') +
       (reference && reference.input === d.input
-        ? ' · Δ ' + (d.rms - reference.rms).toFixed(1) + ' dB'
+        ? tx(' · diferença ', ' · difference ') + (d.rms - reference.rms).toFixed(1) + ' dB'
         : '');
   };
   window.addEventListener('resize', () => window.kubaMic(last));
@@ -1385,7 +1384,6 @@
   });
 
   const fullCheck = el('fullCheck');
-  title(fullCheck, tx('Diagnóstico completo', 'Full diagnostics'));
   label(
     fullCheck,
     tx(
@@ -1394,7 +1392,7 @@
     ),
   );
   const checkRow = row(fullCheck);
-  const runCheck = btn(checkRow, tx('Verificar tudo', 'Check everything'), () => {
+  const runCheck = btn(checkRow, tx('Diagnóstico completo', 'Full diagnostics'), () => {
     runCheck.disabled = true;
     setTimeout(() => {
       runCheck.disabled = false;

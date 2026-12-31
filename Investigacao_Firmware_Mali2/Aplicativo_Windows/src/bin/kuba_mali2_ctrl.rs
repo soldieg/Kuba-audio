@@ -142,6 +142,7 @@ impl Anc {
             .open()
             .map_err(|e| localized!("Falha ao abrir {name}: {e}", "Could not open {name}: {e}"))?;
         let mut a = Anc { port, seq: 1, name: name.clone(), protocol: String::new() };
+        std::thread::sleep(Duration::from_millis(150));
         // Sonda de presenca.
         let reply = a.try_send(0x04, &[], Duration::from_secs(2))?;
         if reply.first() != Some(&0x04) {
@@ -310,6 +311,10 @@ fn gain_labels() -> [(u32, &'static str); 8] {
         (0x5A, text("R transparencia dir", "Right transparency")),
         (0x5B, text("R compensacao dir", "Right compensation")),
     ]
+}
+
+fn user_defaults() -> [(u32, f32); 4] {
+    [ORIGINAIS[0], ORIGINAIS[4], ORIGINAIS[2], ORIGINAIS[6]]
 }
 
 const ORIGINAIS: [(u32, f32); 8] = [
@@ -680,13 +685,8 @@ pub(crate) fn run_action(action: &str, root: &std::path::Path, extra: Option<&st
         }
         "media" => println!("{}", media_info()),
         "toggle" | "prev" | "next" => println!("{}", media_cmd(action)),
-        "volume" | "volume-up" | "volume-down" => {
-            let delta = match action {
-                "volume-up" => Some(0.05),
-                "volume-down" => Some(-0.05),
-                _ => None,
-            };
-            mali2_inspector::windows_controls::endpoint_volume(delta)?;
+        "volume" => {
+            mali2_inspector::windows_controls::endpoint_volume(None)?;
         }
         "eq" => {
             println!("Preset: {}", write_eq(root)?.display());
@@ -714,7 +714,7 @@ pub(crate) fn run_action(action: &str, root: &std::path::Path, extra: Option<&st
             let mut anc = Anc::open()?;
             for (id, label) in gain_labels() {
                 match anc.get_gain(id) {
-                    Some(value) => println!("{label}: {:.2} dB", dbde(value)),
+                    Some(value) => println!("{label}: {:.5} dB", dbde(value)),
                     None => println!("{}", localized!("{label}: sem leitura", "{label}: unavailable")),
                 }
             }
@@ -757,7 +757,8 @@ pub(crate) fn run_action(action: &str, root: &std::path::Path, extra: Option<&st
         }
         "ganho-15" | "restaurar" => {
             let ff = [(0x14, 0.177828), (0x58, 0.177828)];
-            let targets = if action == "ganho-15" { &ff[..] } else { &ORIGINAIS[..] };
+            let defaults = user_defaults();
+            let targets = if action == "ganho-15" { &ff[..] } else { &defaults[..] };
             apply_verified_gains(&mut Anc::open()?, targets)?;
             if structured && action == "restaurar" {
                 print_update(original_profile(None), text("Ganhos confirmados por leitura do fone.", "Gains verified on the earbuds.").into())?;
@@ -767,7 +768,7 @@ pub(crate) fn run_action(action: &str, root: &std::path::Path, extra: Option<&st
         }
         "restaurar-fone" => {
             let mut anc = Anc::open()?;
-            apply_verified_gains(&mut anc, &ORIGINAIS)?;
+            apply_verified_gains(&mut anc, &user_defaults())?;
             let mode = anc.set_mode(mode_opcode(Mode::Normal));
             let display = match &mode {
                 Ok(()) => text("Fone: ganhos originais conferidos e comando Normal confirmado.", "Earbuds: original gains verified and Normal mode confirmed.").into(),
@@ -823,9 +824,9 @@ fn run_gain_action(action: &str, structured: bool) -> Result<(), Box<dyn std::er
         let right = dbde(right);
         if operation.is_none() {
             if (left - right).abs() <= 0.01 {
-                println!("{left:.2} dB");
+                println!("{left:.5} dB");
             } else {
-                println!("E {left:.2} / D {right:.2} dB");
+                println!("E {left:.5} / D {right:.5} dB");
             }
             return Ok(());
         }
@@ -833,12 +834,12 @@ fn run_gain_action(action: &str, structured: bool) -> Result<(), Box<dyn std::er
             return Err(text("Ganhos diferentes entre os lados. Clique no valor para definir o par.", "Gains differ. Click the value to set both earbuds.").into());
         }
         let step = if operation == Some("up") { 1.0 } else { -1.0 };
-        ((left * 100.0).round() / 100.0 + step).clamp(MIN_DB, max_db)
+        ((left * 100_000.0).round() / 100_000.0 + step).clamp(MIN_DB, max_db)
     };
     let value = if next == original_db {
         original
     } else {
-        10f32.powf(next as f32 / 20.0)
+        10f64.powf(next / 20.0) as f32
     };
     let targets = ids.map(|id| (id, value));
     if let Some(previous) = previous {
@@ -846,7 +847,7 @@ fn run_gain_action(action: &str, structured: bool) -> Result<(), Box<dyn std::er
     } else {
         apply_verified_gains(&mut anc, &targets)?;
     }
-    let display = format!("{:.2} dB", dbde(value));
+    let display = format!("{:.5} dB", dbde(value));
     if structured {
         let gains = if ids == ANC_IDS {
             Gains { anc: Some([value; 2]), transparency: None }
@@ -971,6 +972,11 @@ fn write_verified_gains(
 #[cfg(test)]
 mod gain_tests {
     use super::*;
+
+    #[test]
+    fn user_restore_only_touches_exposed_gain_pairs() {
+        assert_eq!(user_defaults().map(|p| p.0), [0x14, 0x58, 0x44, 0x5A]);
+    }
 
     #[test]
     fn failed_write_restores_both_sides_in_reverse_order() {

@@ -56,7 +56,7 @@ const assert=require('node:assert/strict');
  await page.click('[data-limit="0"]');
  await page.click('#apply');
  await page.click('#remember-settings');
- await page.click('[data-tab=device]');
+ await page.click('#experimentalButton');
  await page.click('[data-command="exportar-anc"]');
  let sent=await page.evaluate(()=>commands);
 
@@ -69,7 +69,7 @@ const assert=require('node:assert/strict');
  assert.equal(await page.inputValue('#trans'),lang==='en-US'?'-9.00':'-9,00');
  assert(await page.isDisabled('#apply'));
  for(const selector of ['[data-command=prev]','[data-command=toggle]','[data-command=next]','[data-command=volume-down]','[data-command=volume-up]','[data-command=ganhos]','[data-command=info]','#reset','#restore-all']){
- await page.click(`[data-tab=${selector==='#reset'?'anc':'device'}]`);
+ if(selector==='#reset')await page.click('[data-tab=anc]');
  await page.click(selector);
  }
  await page.click('#connect');

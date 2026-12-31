@@ -2,7 +2,10 @@
 use crate::{language::text, localized};
 use windows::{
     core::{IInspectable, GUID, PCWSTR},
-    Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice},
+    Devices::{
+        Bluetooth::{BluetoothConnectionStatus, BluetoothDevice},
+        Enumeration::DeviceInformation,
+    },
     Foundation::TypedEventHandler,
     Win32::{
         Devices::{DeviceAndDriverInstallation::*, Properties::*},
@@ -11,7 +14,36 @@ use windows::{
     },
 };
 
-const ADDRESS: u64 = 0x5C899FD48E4E;
+const NAME: &str = "Kuba Mali 2";
+
+/// Finds the paired Mali 2 by name, so the app works with any unit. A connected unit wins over the others.
+fn address() -> windows::core::Result<u64> {
+    static FOUND: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+    let mut found = FOUND.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(address) = *found {
+        return Ok(address);
+    }
+    let paired = BluetoothDevice::GetDeviceSelectorFromPairingState(true)?;
+    let mut first = None;
+    for item in DeviceInformation::FindAllAsyncAqsFilter(&paired)?.join()? {
+        if !item.Name()?.to_string().starts_with(NAME) {
+            continue;
+        }
+        let device = BluetoothDevice::FromIdAsync(&item.Id()?)?.join()?;
+        let address = device.BluetoothAddress()?;
+        if device.ConnectionStatus()? == BluetoothConnectionStatus::Connected {
+            *found = Some(address);
+            return Ok(address);
+        }
+        first.get_or_insert(address);
+    }
+    first.ok_or_else(|| {
+        windows::core::Error::new(
+            windows::Win32::Foundation::ERROR_NOT_FOUND.to_hresult(),
+            text("Mali 2 não pareado neste computador.", "Mali 2 is not paired with this computer."),
+        )
+    })
+}
 const SPP: &str = r"BTHENUM\{00001101-0000-1000-8000-00805F9B34FB}";
 const FRIENDLY_NAME: DEVPROPKEY = DEVPROPKEY {
     fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
@@ -20,7 +52,7 @@ const FRIENDLY_NAME: DEVPROPKEY = DEVPROPKEY {
 const BATTERY_KEY: GUID = GUID::from_u128(0x104ea319_6ee2_4701_bd47_8ddbf425bbe5);
 
 pub fn connected() -> windows::core::Result<bool> {
-    Ok(BluetoothDevice::FromBluetoothAddressAsync(ADDRESS)?
+    Ok(BluetoothDevice::FromBluetoothAddressAsync(address()?)?
         .join()?
         .ConnectionStatus()?
         == BluetoothConnectionStatus::Connected)
@@ -40,7 +72,7 @@ impl Drop for ConnectionWatch {
 pub fn watch_connection(
     on_status: impl Fn(bool) + Send + Sync + 'static,
 ) -> windows::core::Result<ConnectionWatch> {
-    let device = BluetoothDevice::FromBluetoothAddressAsync(ADDRESS)?.join()?;
+    let device = BluetoothDevice::FromBluetoothAddressAsync(address()?)?.join()?;
     let on_status = std::sync::Arc::new(on_status);
     let callback = on_status.clone();
     let token = device.ConnectionStatusChanged(&TypedEventHandler::<
@@ -105,7 +137,7 @@ fn property(device: u32, key: DEVPROPKEY) -> Option<(DEVPROPTYPE, Vec<u8>)> {
 }
 
 fn matching_devices(prefix: &str) -> Result<Vec<(u32, String)>, String> {
-    let address = format!("{ADDRESS:012X}");
+    let address = format!("{:012X}", address().map_err(|error| error.message())?);
     let mut matches = Vec::new();
     for id in present_devices()?
         .split(|value| *value == 0)
@@ -218,6 +250,7 @@ pub fn battery() -> Option<Battery> {
 /// Requests a disconnect of this paired Classic device only. No removal or radio toggle.
 pub fn disconnect() -> windows::core::Result<()> {
     use windows::Win32::{Devices::Bluetooth::*,Foundation::{CloseHandle,HANDLE},System::IO::DeviceIoControl};
+    let address=address()?;
     let params=BLUETOOTH_FIND_RADIO_PARAMS{dwSize:std::mem::size_of::<BLUETOOTH_FIND_RADIO_PARAMS>() as u32};
     let mut radio=HANDLE::default();
     unsafe {
@@ -225,7 +258,7 @@ pub fn disconnect() -> windows::core::Result<()> {
         let _=BluetoothFindRadioClose(search);
         let mut returned=0;
         // bthioctl.h, BTH_CTL(3), METHOD_BUFFERED, FILE_ANY_ACCESS
-        let result=DeviceIoControl(radio,(0x41<<16)|(3<<2),Some((&ADDRESS as *const u64).cast()),8,None,0,Some(&mut returned),None);
+        let result=DeviceIoControl(radio,(0x41<<16)|(3<<2),Some((&address as *const u64).cast()),8,None,0,Some(&mut returned),None);
         let _=CloseHandle(radio);
         result
     }
