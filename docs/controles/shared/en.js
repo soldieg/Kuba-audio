@@ -49,7 +49,7 @@ globalThis.kuba_en = {
   "home": "Home",
   "idle": "Waiting for playback",
   "info": "Device info",
-  "limits": "Use the native app for the equalizer, battery, media, volume, profiles per app, and automatic settings restoration.",
+  "limits": "Use the native app for the equalizer, battery, media, volume, automatic profiles, and automatic settings restoration.",
   "loading": "Reading Kuba Mali 2 data…",
   "maxHint": "Maximum transparency gain, zero dB",
   "maximum": "Max.",

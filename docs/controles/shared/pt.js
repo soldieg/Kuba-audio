@@ -49,7 +49,7 @@ globalThis.kuba_pt = {
   "home": "Início",
   "idle": "Aguardando reprodução",
   "info": "Dados do fone",
-  "limits": "Para equalizador, bateria, mídia, volume, perfil por aplicativo e reaplicação automática de ajustes, use o app nativo.",
+  "limits": "Para equalizador, bateria, mídia, volume, perfil automático e reaplicação automática de ajustes, use o app nativo.",
   "loading": "Lendo dados do Kuba Mali 2…",
   "maxHint": "Ganho máximo de transparência, zero dB",
   "maximum": "Máx.",

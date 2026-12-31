@@ -281,9 +281,8 @@ class ProfileService : Service() {
         val rules = SavedProfiles.rules(this)
         val inCall = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
         val usages = audio.activePlaybackConfigurations.map { it.audioAttributes.usage }
-        val app = if (rules.any { it.app != null }) AutoProfile.playingApp(this) else null
-        val next = AutoProfile.choose(rules, usages, inCall, app)
-        val key = next?.let { "${it.kind}|${it.app}|${it.room}" }.orEmpty()
+        val next = AutoProfile.choose(rules, usages, inCall)
+        val key = next?.let { "${it.kind}|${it.room}" }.orEmpty()
         val changed = key != ruleKey
         val hadRoom = rule?.room != null
         rule = next

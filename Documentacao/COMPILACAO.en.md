@@ -20,12 +20,12 @@ Output: `Kuba-Audio-Windows/target/release/KUBA_Audio_Nativo.exe`. The Rust supp
 Use JDK 17 or later, Gradle 8.9, Android SDK API 35, and Build Tools 35. Run in `Kuba-Control-Android`:
 
 ```powershell
-gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+gradle :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug
 python tests/VERIFICAR_PROJETO.py
-python tests/verify_sdk_packaging.py app/build/outputs/apk/debug/app-debug.apk
+python tests/verify_sdk_packaging.py app/build/outputs/apk/release/app-release.apk
 ```
 
-You can also start a local build with `COMPILAR_APK_WINDOWS.bat`. The distributed APK is signed with a development key. A build signed with another key has a different certificate and cannot directly update that installation.
+You can also start a local build with `COMPILAR_APK_WINDOWS.bat`. The distributed APK is the `release` build, signed with a development key. A build signed with another key has a different certificate and cannot directly update that installation.
 
 ## Website
 

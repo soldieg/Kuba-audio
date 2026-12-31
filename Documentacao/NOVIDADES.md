@@ -2,7 +2,7 @@
 
 [English](#whats-new-and-feature-status)
 
-Kuba Audio **1.4.0** para Windows e Android, com a versão web atualizada.
+Kuba Audio **1.4.0** para Windows e **1.4.1** para Android, com a versão web atualizada.
 
 As versões passaram nos testes automáticos, com Bluetooth simulado. Elas ainda não foram validadas com o fone real. O uso detalhado está em [Funções do Kuba Audio](ESTUDIO-AUDIO.md).
 
@@ -15,7 +15,8 @@ As versões passaram nos testes automáticos, com Bluetooth simulado. Elas ainda
 | Desfazer, presets e JSON de equalização | Sim | Sim | Não |
 | Ganho com até cinco casas decimais e por lado | Sim | Sim | Sim |
 | Sequência livre de modos | Sim | Sim | Sim |
-| Perfil automático por aplicativo | Sim | Sim | Não |
+| Perfil automático por tipo de som | Sim | Sim | Não |
+| Perfil automático por aplicativo | Sim | Não | Não |
 | Teste auditivo por tons | Sim | Sim | Não |
 | Diagnóstico completo e envio para o GitHub | Sim | Sim | Sim |
 | Widget, painel na notificação e botão rápido | Não | Sim | Não |
@@ -23,6 +24,16 @@ As versões passaram nos testes automáticos, com Bluetooth simulado. Elas ainda
 | Ícone perto do relógio e atalhos | Sim | Não | Não |
 | Encontrar qualquer Mali 2 pelo nome | Sim | Já existia | Não |
 | Perfis, histórico de ganhos e leitura das curvas de ANC | Sim | Sim | Sim |
+
+## Android 1.4.1
+
+O Google Play Protect bloqueou a instalação da 1.4.0 no Android. O Google bloqueia apps baixados fora da loja que declaram acesso às notificações, mesmo sem uso. O Kuba Audio declarava esse acesso só para saber qual aplicativo estava tocando.
+
+- O acesso às notificações saiu do aplicativo, com o perfil automático por aplicativo.
+- O perfil automático por tipo de som continua: chamada, jogo ou música e vídeo.
+- O APK deixou de ser uma versão de depuração. A assinatura é a mesma, e a atualização mantém os dados.
+
+A instalação sem o bloqueio ainda precisa ser confirmada em um celular. O Android pode mostrar o aviso comum de app desconhecido. Regras: [Google Play Protect](https://developers.google.com/android/play-protect/warning-dev-guidance).
 
 ## Correções da 1.4.0
 
@@ -78,7 +89,7 @@ Não há comando conhecido para o equalizador interno, as vozes, o Modo Jogo, a 
 
 # What's new and feature status
 
-Kuba Audio **1.4.0** for Windows and Android, with the web version updated.
+Kuba Audio **1.4.0** for Windows and **1.4.1** for Android, with the web version updated.
 
 The new versions passed automated tests with simulated Bluetooth. They have not been validated with real earbuds yet.
 
@@ -91,7 +102,8 @@ The new versions passed automated tests with simulated Bluetooth. They have not 
 | Undo, presets, and equalizer JSON | Yes | Yes | No |
 | Gain with up to five decimal places and per side | Yes | Yes | Yes |
 | Custom mode sequence | Yes | Yes | Yes |
-| Automatic profile per app | Yes | Yes | No |
+| Automatic profile by kind of sound | Yes | Yes | No |
+| Automatic profile per app | Yes | No | No |
 | Tone hearing test | Yes | Yes | No |
 | Full diagnostics and GitHub reports | Yes | Yes | Yes |
 | Widget, notification panel, and quick tile | No | Yes | No |
@@ -99,6 +111,16 @@ The new versions passed automated tests with simulated Bluetooth. They have not 
 | Tray icon and shortcuts | Yes | No | No |
 | Find any Mali 2 by name | Yes | Already available | No |
 | Profiles, gain history, and ANC curve reads | Yes | Yes | Yes |
+
+## Android 1.4.1
+
+Google Play Protect blocked the installation of 1.4.0 on Android. Google blocks apps downloaded outside the store that declare notification access, even when they do not use it. Kuba Audio declared it only to know which app was playing.
+
+- Notification access is gone, together with the automatic profile per app.
+- The automatic profile by kind of sound remains: call, game, or music and video.
+- The APK is no longer a debug build. The signature is the same, and the update keeps your data.
+
+Installation without the block still needs to be confirmed on a phone. Android may show its usual unknown app warning. Rules: [Google Play Protect](https://developers.google.com/android/play-protect/warning-dev-guidance).
 
 ## Fixes in 1.4.0
 

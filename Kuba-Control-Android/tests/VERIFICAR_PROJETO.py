@@ -23,11 +23,14 @@ assert permissions == {
 app = manifest.find("application")
 assert app.attrib[ns + "icon"] == "@drawable/ic_kuba"
 services = {node.get(ns + "name"): node for node in app.findall("service")}
-assert set(services) == {".ProfileService", ".ModeTile", ".MediaWatch"}
+assert set(services) == {".ProfileService", ".ModeTile"}
 assert services[".ProfileService"].get(ns + "exported") == "false"
 # A service that the system starts must demand the system's own permission.
 assert services[".ModeTile"].get(ns + "permission") == "android.permission.BIND_QUICK_SETTINGS_TILE"
-assert services[".MediaWatch"].get(ns + "permission") == "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+# Play Protect blocks downloaded apps that declare any of these, even when unused.
+declared = (root / "app/src/main/AndroidManifest.xml").read_text("utf-8")
+for blocked in ("BIND_NOTIFICATION_LISTENER_SERVICE", "BIND_ACCESSIBILITY_SERVICE", "READ_SMS", "RECEIVE_SMS"):
+    assert blocked not in declared, blocked
 receivers = app.findall("receiver")
 assert [node.get(ns + "name") for node in receivers] == [".PanelWidget", ".MaliConnectionReceiver"]
 assert [node.get(ns + "name") for node in receivers[1].findall("intent-filter/action")] == [

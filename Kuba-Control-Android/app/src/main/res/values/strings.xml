@@ -113,7 +113,6 @@
     <string name="widget_description">Modos, equalizador, perfis e bateria do Mali 2</string>
     <string name="widget_manual">Segure a tela inicial, abra Widgets e procure Kuba Audio.</string>
     <string name="tile_ready">O botão já está nas configurações rápidas. Deslize o painel até encontrar Modo do Mali 2.</string>
-    <string name="media_watch">Kuba Audio: app que está tocando</string>
     <string name="disconnect_manual">Este celular não deixa o app desconectar. Use a tela de Bluetooth.</string>
     <string name="report_done">Diagnóstico concluído.</string>
     <string-array name="room_names">

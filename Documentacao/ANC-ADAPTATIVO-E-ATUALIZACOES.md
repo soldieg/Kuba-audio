@@ -26,6 +26,6 @@ Publique primeiro o MSIX, depois KubaAudio.appinstaller no mesmo endereço. Use 
 
 ## Android
 
-Gere o AAB com a tarefa Gradle `:app:bundleRelease`. Assine o AAB com a chave de upload do aplicativo via Android Studio ou jarsigner. Não inclua chaves ou senhas no Git. Confira o applicationId com.mali2.inspector e incremente o versionCode a cada publicação (atual 141). Envie ao teste interno do Google Play, habilite o Play App Signing e valide uma atualização entre duas versões com o mesmo identificador e certificado de distribuição.
+Gere o AAB com a tarefa Gradle `:app:bundleRelease`. Assine o AAB com a chave de upload do aplicativo via Android Studio ou jarsigner. Não inclua chaves ou senhas no Git. Confira o applicationId com.mali2.inspector e incremente o versionCode a cada publicação (atual 142). Envie ao teste interno do Google Play, habilite o Play App Signing e valide uma atualização entre duas versões com o mesmo identificador e certificado de distribuição.
 
 Cada participante precisa instalar a versão do canal e habilitar atualizações automáticas no Google Play. A versão debug pode ter assinatura incompatível. Nesse caso, exporte os presets antes de remover o APK antigo. A desinstalação apaga dados locais. O APK de teste e o AAB sem assinatura não ativam atualizações.

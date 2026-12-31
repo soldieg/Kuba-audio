@@ -49,11 +49,10 @@ internal object SavedProfiles {
         val saved = studio(context)?.optJSONArray("rules") ?: return emptyList()
         return List(saved.length()) { saved.optJSONObject(it) }.filterNotNull().mapNotNull { json ->
             val kind = AutoProfile.Kind.entries.firstOrNull { it.name.equals(json.optString("kind"), true) }
-            val app = json.optString("app").ifEmpty { null }
             val room = json.optInt("room", -1).takeIf { it in 0..3 }
             val curve = MusicEq.parse(json.optJSONObject("curve"))
-            if ((kind == null && app == null) || (room == null && curve == null)) null
-            else AutoProfile.Rule(kind, app, room, curve)
+            if (kind == null || (room == null && curve == null)) null
+            else AutoProfile.Rule(kind, room, curve)
         }
     }
 

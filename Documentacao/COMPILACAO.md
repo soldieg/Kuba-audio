@@ -20,12 +20,12 @@ Saída: `Kuba-Audio-Windows/target/release/KUBA_Audio_Nativo.exe`. A dependênci
 Use JDK 17 ou superior, Gradle 8.9, SDK Android API 35 e Build Tools 35. Execute em `Kuba-Control-Android`:
 
 ```powershell
-gradle :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+gradle :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug
 python tests/VERIFICAR_PROJETO.py
-python tests/verify_sdk_packaging.py app/build/outputs/apk/debug/app-debug.apk
+python tests/verify_sdk_packaging.py app/build/outputs/apk/release/app-release.apk
 ```
 
-O build local também pode ser iniciado por `COMPILAR_APK_WINDOWS.bat`. O APK distribuído é assinado com chave de desenvolvimento. Uma compilação com outra chave usa certificado diferente e não pode atualizar a instalação existente diretamente.
+O build local também pode ser iniciado por `COMPILAR_APK_WINDOWS.bat`. O APK distribuído é o de `release`, assinado com chave de desenvolvimento. Uma compilação com outra chave usa certificado diferente e não pode atualizar a instalação existente diretamente.
 
 ## Site
 

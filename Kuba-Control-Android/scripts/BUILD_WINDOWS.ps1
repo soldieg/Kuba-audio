@@ -43,15 +43,15 @@ try {
         }
     }
     Write-Host ('[BUILD] Android SDK: '+$sdk)
-    Write-Host '[BUILD] Compilando APK DEBUG instalavel...'
-    & $gradleExe --no-daemon --stacktrace :app:assembleDebug
+    Write-Host '[BUILD] Compilando APK instalavel...'
+    & $gradleExe --no-daemon --stacktrace :app:assembleRelease
     if ($LASTEXITCODE -ne 0) { throw "Gradle falhou com codigo $LASTEXITCODE; consulte o erro acima" }
-    $built=Join-Path $root 'app\build\outputs\apk\debug\app-debug.apk'
+    $built=Join-Path $root 'app\build\outputs\apk\release\app-release.apk'
     if (-not (Test-Path $built)) {throw 'Gradle concluiu, mas APK nao apareceu no caminho previsto'}
-    $out=Join-Path $root 'Kuba-Mali-2-Android-debug.apk'
+    $out=Join-Path $root 'Kuba-Mali-2-Android.apk'
     Copy-Item -LiteralPath $built -Destination $out -Force
     $hash=(Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash
     Write-Host "[SUCESSO] APK compilado em: $out" -ForegroundColor Green
     Write-Host "[SHA256] $hash"
-    Write-Host 'Instale pelo cabo com: adb install -r "Kuba-Mali-2-Android-debug.apk"'
+    Write-Host 'Instale pelo cabo com: adb install -r "Kuba-Mali-2-Android.apk"'
 } finally { Pop-Location }

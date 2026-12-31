@@ -331,21 +331,13 @@ class MainActivity : Activity() {
 
     private fun showPanelOptions() {
         evaluate("kubaPanel", JSONObject().put("show", SavedProfiles.panel(this))
-            .put("hideIcon", SavedProfiles.hideIcon(this)).put("access", AutoProfile.hasAccess(this)).toString())
+            .put("hideIcon", SavedProfiles.hideIcon(this)).toString())
     }
 
     private fun setPanelOptions(value: JSONObject) {
         prefs.edit().putBoolean("panel", value.getBoolean("show"))
             .putBoolean("panelHideIcon", value.getBoolean("hideIcon")).apply()
         ProfileService.sync(this)
-    }
-
-    private fun openMediaAccess() {
-        try {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        } catch (missing: ActivityNotFoundException) {
-            publish(getString(R.string.unavailable))
-        }
     }
 
     private fun setLandscape(on: Boolean) {
@@ -370,8 +362,7 @@ class MainActivity : Activity() {
             Diagnostics.Line(Diagnostics.Result.INFO, "Phone", "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"),
             line(battery != null, "Battery", battery?.let { "$it%" } ?: "not reported by Android"),
             line(state !in listOf(ProfileService.Eq.OLD, ProfileService.Eq.UNSUPPORTED), "Music EQ", state.name),
-            Diagnostics.Line(Diagnostics.Result.INFO, "Microphone permission", microphone.toString()),
-            Diagnostics.Line(Diagnostics.Result.INFO, "Playing app access", AutoProfile.hasAccess(this).toString())
+            Diagnostics.Line(Diagnostics.Result.INFO, "Microphone permission", microphone.toString())
         )
     }
 
@@ -410,16 +401,6 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun saveStudio(data: String): Boolean =
             data.length <= 65536 && prefs.edit().putString("studio-v1",data).commit()
-
-        /** Apps of the launcher as [{name, app}], for the automatic profiles. */
-        @JavascriptInterface
-        fun apps(): String {
-            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val found = packageManager.queryIntentActivities(launcher, 0)
-                .map { it.loadLabel(packageManager).toString() to it.activityInfo.packageName }
-                .filter { it.second != packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
-            return JSONArray(found.map { JSONObject().put("name", it.first).put("app", it.second) }).toString()
-        }
 
         @JavascriptInterface
         fun language(): String = resources.configuration.locales[0].toLanguageTag()
@@ -743,7 +724,6 @@ class MainActivity : Activity() {
             "add-tile" -> addTile()
             "add-widget" -> if (!PanelWidget.offer(this)) publish(getString(R.string.widget_manual))
             "panel" -> setPanelOptions(request.getJSONObject("value"))
-            "media-access" -> openMediaAccess()
             "landscape" -> setLandscape(request.getBoolean("value"))
             "disconnect" -> disconnectPressed()
             "diagnose" -> fullDiagnosis()

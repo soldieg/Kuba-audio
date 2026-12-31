@@ -19,7 +19,6 @@ const pagePath = path.resolve(
         window.KubaNative = {
           send: (x) => sent.push(JSON.parse(x)),
           studio: () => localStorage.getItem('test') || '',
-          apps: () => JSON.stringify([{ name: 'Música X', app: 'music.app' }]),
           saveStudio: (d) => {
             localStorage.setItem('test', d);
             return true;
@@ -277,14 +276,12 @@ const pagePath = path.resolve(
       assert.deepEqual((await values()).history, [[-18, -6]]);
       // Automatic rules carry the curve that Android needs.
       await page.locator('[data-rule=call] select').first().selectOption('0');
-      await page.locator('#appPick').focus();
-      await page.selectOption('#appPick', 'music.app');
-      await page.locator('[data-rule="music.app"] select').nth(1).selectOption('s:Teste');
+      await page.locator('[data-rule=media] select').nth(1).selectOption('s:Teste');
       const rules = (await values()).rules;
       assert.deepEqual(rules[0], { kind: 'call', room: 0, curve: null });
-      assert.deepEqual(rules[1], { app: 'music.app', room: null, curve: kept });
-      await page.evaluate(() => window.kubaPanel({ show: true, hideIcon: false, access: true }));
-      assert(!(await page.isVisible('#mediaAccess')));
+      assert.deepEqual(rules[1], { kind: 'media', room: null, curve: kept });
+      assert.equal(await page.locator('#appPick, #mediaAccess').count(), 0);
+      await page.evaluate(() => window.kubaPanel({ show: true, hideIcon: false }));
       await shot('profiles');
       await take();
       await page.locator('#gainHistory button').first().click();
@@ -346,6 +343,19 @@ const pagePath = path.resolve(
       assert.equal(migrated.saved[1].curve.r[0], 1);
       assert.deepEqual(migrated.rooms[0].gains, { anc: [-19, -19], trans: [-1, -1] });
       assert.deepEqual(migrated.rules, [{ kind: 'call', room: 0, curve: null }]);
+      // Rules for one app, from version 1.4.0, go away and everything else stays.
+      await page.evaluate(() => {
+        const d = JSON.parse(localStorage.test);
+        d.auto.push({ app: 'music.app', name: 'X', room: 1, eq: '' });
+        localStorage.test = JSON.stringify(d);
+      });
+      await page.reload();
+      await openTab('eq');
+      await slide('#eqBalance', 2);
+      const kept140 = await values();
+      assert.deepEqual(kept140.rules, migrated.rules);
+      assert.deepEqual(kept140.saved, migrated.saved);
+      assert.deepEqual(kept140.rooms, migrated.rooms);
       assert.deepEqual(errors, []);
       console.log(locale, 'OK');
       await page.close();

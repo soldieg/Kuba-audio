@@ -1,6 +1,6 @@
 # Funções do Kuba Audio
 
-Vale para a versão 1.4.0, no Windows e no Android. A versão web tem parte das funções: veja [Novidades](NOVIDADES.md). As funções marcadas como experimentais e o uso com o fone real ainda precisam de validação.
+Vale para o Windows 1.4.0 e o Android 1.4.1. A versão web tem parte das funções: veja [Novidades](NOVIDADES.md). As funções marcadas como experimentais e o uso com o fone real ainda precisam de validação.
 
 ## Organização da tela
 
@@ -44,7 +44,7 @@ Não foi encontrada uma medição pública da resposta de frequência do Mali 2.
 
 - Quatro perfis guardam modo e ganhos: Escritório, Rua, Academia e Transporte.
 - O histórico guarda os últimos ganhos. Escolher um item prepara o valor. Ele só vai ao fone quando você aplica.
-- **Perfil automático:** ligue um aplicativo a um perfil de ganhos, a um equalizador ou aos dois. Quando o aplicativo para de tocar, o ajuste anterior volta. No Android, o recurso pede acesso às notificações para saber qual aplicativo está tocando.
+- **Perfil automático:** ligue um tipo de som (chamada, jogo ou música e vídeo) a um perfil de ganhos, a um equalizador ou aos dois. No Windows, você também pode escolher um aplicativo. Quando o som para, o ajuste anterior volta.
 
 ## Acesso rápido
 
@@ -70,5 +70,5 @@ As curvas são experimentais. A edição é uma prévia no aplicativo e não gra
 ## Validação local
 
 - Em Kuba-Audio-Windows, execute `cargo test` e `cargo clippy --all-targets -- -D warnings`.
-- Em Kuba-Control-Android, execute as tarefas Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
+- Em Kuba-Control-Android, execute as tarefas Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease`.
 - Na raiz, execute `node --test tests/*.test.mjs`. Após montar os assets Android, use Chrome e playwright-core com `node tests/controls-browser.cjs` e `node tests/studio-browser.cjs`. A ponte Bluetooth é simulada. Use KUBA_TEST_SITE=1 somente para incluir o site com os controles compartilhados bilíngues.

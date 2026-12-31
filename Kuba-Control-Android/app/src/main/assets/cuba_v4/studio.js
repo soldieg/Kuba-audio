@@ -133,10 +133,12 @@
       delete d.slots;
     }
     if (!Array.isArray(d.auto)) d.auto = kinds.map((kind) => ({ kind, room: old.auto?.[kind] ?? null, eq: '' }));
+    // Version 1.4.0 also had rules for one app. They needed an access that this app no longer asks for.
+    d.auto = d.auto.filter((r) => !r.app);
     return d;
   }
   const ruleOk = (r) =>
-    (kinds.includes(r.kind) || (typeof r.app === 'string' && typeof r.name === 'string')) &&
+    kinds.includes(r.kind) &&
     (r.room === null || [0, 1, 2, 3].includes(r.room)) &&
     typeof r.eq === 'string';
   let data = fresh();
@@ -172,7 +174,7 @@
   const save = () => {
     // Android reads the rules without this page, so each one carries its own curve.
     data.rules = data.auto
-      .map(({ kind, app, room, eq }) => ({ kind, app, room, curve: (eq && presetCurve(eq)) || null }))
+      .map(({ kind, room, eq }) => ({ kind, room, curve: (eq && presetCurve(eq)) || null }))
       .filter((r) => r.room !== null || r.curve);
     try {
       const json = JSON.stringify(data);
@@ -476,7 +478,7 @@
     finderValue.textContent = found === null ? '' : db(found) + ' dB';
   }
 
-  // Automatic profiles: by kind of sound or by app. The gain profile and the EQ are separate choices.
+  // Automatic profiles by kind of sound. The gain profile and the EQ are separate choices.
   const autoBox = el('autoProfile');
   title(autoBox, tx('Perfil automático', 'Automatic profile'));
   label(
@@ -488,42 +490,13 @@
   );
   const ruleList = make('div', autoBox);
   ruleList.id = 'autoRules';
-  const appRow = row(autoBox);
-  let apps = null;
-  const appPick = choice(appRow, tx('Aplicativo', 'App'), [['', tx('Escolher aplicativo', 'Choose app')]], (app) => {
-    const found = apps.find((a) => a.app === app);
-    appPick.value = '';
-    if (!found || data.auto.length >= 23 || data.auto.some((r) => r.app === app)) return;
-    data.auto.push({ app, name: found.name.slice(0, 40), room: null, eq: '' });
-    save();
-    showRules();
-  });
-  appPick.id = 'appPick';
-  appPick.onpointerdown = appPick.onfocus = () => {
-    if (apps) return;
-    try {
-      apps = JSON.parse(window.KubaNative?.apps?.() || '[]');
-    } catch {
-      apps = [];
-    }
-    for (const a of apps) make('option', appPick, a.name).value = a.app;
-  };
-  const accessBox = make('div', autoBox);
-  label(
-    accessBox,
-    tx(
-      'Para saber qual aplicativo está tocando, o Android pede o acesso a notificações. O app não lê nenhuma. Se o Android bloquear, abra as informações do Kuba Audio e permita configurações restritas.',
-      'To know which app is playing, Android asks for notification access. This app reads none. If Android blocks it, open Kuba Audio app info and allow restricted settings.',
-    ),
-  );
-  btn(accessBox, tx('Permitir acesso', 'Allow access'), () => dispatch('media-access')).id = 'mediaAccess';
   function showRules() {
     ruleList.replaceChildren();
     const kindName = { call: tx('Chamada', 'Call'), game: tx('Jogo', 'Game'), media: tx('Música e vídeo', 'Music and video') };
     for (const rule of data.auto) {
-      const name = rule.kind ? kindName[rule.kind] : rule.name;
+      const name = kindName[rule.kind];
       const box = make('div', ruleList, null, 'rule');
-      box.dataset.rule = rule.kind || rule.app;
+      box.dataset.rule = rule.kind;
       make('b', box, name);
       const line = row(box);
       const changed = () => {
@@ -541,13 +514,6 @@
         rule.eq = v;
         changed();
       }).value = rule.eq;
-      if (rule.app)
-        btn(line, tx('Tirar', 'Remove'), () => {
-          data.auto = data.auto.filter((r) => r !== rule);
-          save();
-          dispatch('auto');
-          showRules();
-        });
     }
   }
 
@@ -1481,7 +1447,6 @@
   window.kubaPanel = (p) => {
     showPanel.checked = p.show;
     hideIcon.checked = p.hideIcon;
-    accessBox.hidden = p.access;
   };
 
   const voices = el('voices');
