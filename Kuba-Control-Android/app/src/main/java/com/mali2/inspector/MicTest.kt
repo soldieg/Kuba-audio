@@ -99,6 +99,49 @@ internal class MicTest(private val activity: Activity, private val event: (JSONO
         } catch (_: RuntimeException) { clear(); event(JSONObject().put("state","error")) }
     }
 
+    /** Reports the room level heard by the phone's own microphone once per second, until [clear]. */
+    fun level() {
+        clear()
+        val id = version
+        event(JSONObject().put("state","level"))
+        worker.execute {
+            var source: AudioRecord? = null
+            try {
+                if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    throw SecurityException()
+                }
+                val mono = AudioFormat.CHANNEL_IN_MONO
+                val pcm = AudioFormat.ENCODING_PCM_16BIT
+                val size = AudioRecord.getMinBufferSize(rate, mono, pcm)
+                check(size > 0)
+                val input = AudioRecord(MediaRecorder.AudioSource.MIC, rate, mono, pcm, max(size, 16384))
+                source = input
+                check(input.state == AudioRecord.STATE_INITIALIZED)
+                activity.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }?.let(input::setPreferredDevice)
+                input.startRecording()
+                val block = ShortArray(4410)
+                var count = 0
+                var sum = 0.0
+                while (version == id) {
+                    val n = input.read(block, 0, block.size)
+                    check(n > 0)
+                    for (i in 0 until n) sum += (block[i] / 32768.0).pow(2)
+                    count += n
+                    if (count < rate) continue
+                    val rms = AudioReadings.level(sqrt(sum / count))
+                    count = 0
+                    sum = 0.0
+                    main.post { if (version == id) event(JSONObject().put("state","level").put("rms",rms)) }
+                }
+            } catch (_: RuntimeException) {
+                main.post { if (version == id) event(JSONObject().put("state","error")) }
+            } finally {
+                source?.release()
+            }
+        }
+    }
+
     fun start() {
         clear()
         val id = version

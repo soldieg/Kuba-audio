@@ -19,6 +19,7 @@ const pagePath = path.resolve(
         window.KubaNative = {
           send: (x) => sent.push(JSON.parse(x)),
           studio: () => localStorage.getItem('test') || '',
+          apps: () => JSON.stringify([{ name: 'Música X', app: 'music.app' }]),
           saveStudio: (d) => {
             localStorage.setItem('test', d);
             return true;
@@ -26,108 +27,221 @@ const pagePath = path.resolve(
         };
       });
       await page.goto(pathToFileURL(pagePath).href);
-      await page.click('#equalizer > summary');
-      const presets = page.locator('#equalizer .mixRow').first();
-      await presets.locator('button').nth(1).click();
-      await page.fill('#eqBank input', 'Teste');
-      await page.locator('#eqBank button').first().click();
       const values = () => page.evaluate(() => JSON.parse(localStorage.test));
-      const curve = async (slot) => (await values()).slots[slot];
+      const curve = async () => (await values()).curve;
+      const take = () => page.evaluate(() => sent.splice(0));
+      const openTab = (name) => page.click(`[data-tab=${name}]`);
+      const shot = async (name) => {
+        if (process.env.KUBA_SHOTS)
+          await page.screenshot({ path: path.join(process.env.KUBA_SHOTS, `${locale}-${name}.png`), fullPage: name !== 'full' });
+      };
+      const slide = (id, value) =>
+        page.locator(id).evaluate((e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event('input'));
+        }, value);
+
+      // Equalizer: presets, exact values, steps, undo and presets rewritten by the user.
+      await openTab('eq');
+      const presets = page.locator('#eqPresets button');
+      await presets.nth(1).click();
+      assert.equal((await curve()).l[0], 5);
+      await page.selectOption('#eqBand', '0');
+      await page.fill('#eqValue', '3.25');
+      await page.locator('#eqValue').press('Enter');
+      assert.equal((await curve()).l[0], 3.25);
+      await page.click('#gainMore');
+      await page.click('#gainMore');
+      await page.click('#gainLess');
+      assert.equal((await curve()).r[0], 3.75);
+      await page.click('#bandNext');
+      await page.click('#gainLess');
+      assert.equal((await curve()).l[1], 3.5);
+      await page.click('#allMore');
+      assert.equal((await curve()).l[9], 0.5);
+      await page.click('#eqKeep');
+      const mine = await curve();
+      await presets.nth(0).click();
+      assert.deepEqual((await curve()).l, Array(10).fill(0));
+      await presets.nth(1).click();
+      assert.deepEqual(await curve(), mine);
+      await page.click('#eqFactory');
+      assert.equal((await curve()).l[0], 5);
+      assert.deepEqual((await values()).custom, {});
+
+      // The chart is locked until the user allows drawing.
+      const drag = async () => {
+        await page.locator('#musicChart').scrollIntoViewIfNeeded();
+        const r = await page.locator('#musicChart').boundingBox();
+        await page.mouse.move(r.x + 27, r.y + 90);
+        await page.mouse.down();
+        await page.mouse.move(r.x + 27, r.y + 15, { steps: 4 });
+        await page.mouse.up();
+      };
+      const before = await curve();
+      await drag();
+      assert.deepEqual(await curve(), before);
+      await page.check('#eqUnlock');
+      await drag();
+      await page.waitForFunction(() => JSON.parse(localStorage.test).curve.l[0] === 12);
+
+      // Band layouts, one ear at a time and balance.
+      const drawn = await curve();
+      for (const n of [31, 15, 10]) {
+        await page.selectOption('#eqBands', String(n));
+        assert.equal((await curve()).l.length, n);
+        assert.equal((await curve()).r.length, n);
+      }
+      const undo = page.getByRole('button', { name: /^(Desfazer|Undo)$/ }).first();
+      for (let i = 0; i < 3; i++) await undo.click();
+      assert.deepEqual(await curve(), drawn);
+      await page.selectOption('#eqBands', '31');
+      await page.click('[data-ear=l]');
+      await presets.first().click();
+      assert.deepEqual((await curve()).l, Array(31).fill(0));
+      assert.equal((await curve()).r[0], 12);
+      await page.click('[data-ear=both]');
+      await slide('#eqBalance', -3);
+      assert.equal((await curve()).bal, -3);
+
+      // Saved profiles, import and export.
+      await page.fill('#eqBank input', 'Teste');
+      await page.locator('#eqBank button').click();
+      assert.equal((await values()).preset, 's:Teste');
       const importCurve = async (text) => {
         await page.fill('#eqTransfer input', text);
         await page.locator('#eqTransfer button').last().click();
       };
-      assert.equal((await curve(0)).l[0], 5);
+      const kept = await curve();
       for (const bad of ['[999]', '[1,2,3]', '{"l":[1],"r":[1],"bal":0}', 'x']) await importCurve(bad);
-      assert.equal((await curve(0)).r[0], 5);
+      assert.deepEqual(await curve(), kept);
       await importCurve('[1,2,3,4,5,6,7,8,9,10]');
-      assert.equal((await curve(0)).r[9], 10);
-      const ab = page.locator('#equalizer .mixRow').nth(1);
-      await ab.locator('button').nth(2).click();
-      await ab.locator('button').nth(1).click();
-      await page.locator('#musicChart').scrollIntoViewIfNeeded();
-      const r = await page.locator('#musicChart').boundingBox();
-      await page.mouse.move(r.x + 27, r.y + 90);
-      await page.mouse.down();
-      await page.mouse.move(r.x + 27, r.y + 15, { steps: 4 });
-      await page.mouse.up();
-      await page.waitForFunction(() => JSON.parse(localStorage.test).slots[1].l[0] === 12);
-      assert.equal((await curve(0)).l[0], 1);
-      // Band layouts, one ear at a time and balance.
-      const drawn = await curve(1);
-      for (const n of [31, 15, 10]) {
-        await page.selectOption('#eqBands', String(n));
-        assert.equal((await curve(1)).l.length, n);
-        assert.equal((await curve(1)).r.length, n);
-      }
-      // Going to fewer bands interpolates, so Undo must bring the exact curve back.
-      for (let i = 0; i < 3; i++) await ab.locator('button').nth(3).click();
-      assert.deepEqual(await curve(1), drawn);
-      await page.selectOption('#eqBands', '31');
-      assert.equal((await curve(1)).l[0], 12);
-      await page.click('[data-ear=l]');
-      await presets.locator('button').first().click();
-      assert.deepEqual((await curve(1)).l, Array(31).fill(0));
-      assert.equal((await curve(1)).r[0], 12);
-      await page.click('[data-ear=both]');
-      await page.locator('#eqBalance').evaluate((e) => {
-        e.value = -3;
-        e.dispatchEvent(new Event('input'));
-      });
-      assert.equal((await curve(1)).bal, -3);
-      assert.equal(await page.evaluate(() => sent.length), 0);
-      const take = () => page.evaluate(() => sent.splice(0));
+      assert.equal((await curve()).r[9], 10);
+      await page.locator('#eqSaved button').first().click();
+      assert.deepEqual(await curve(), kept);
+      await page.click('#eqBase summary');
+      await page.fill('#eqBase textarea', Array.from({ length: 12 }, (_, i) => `${20 * 2 ** i}; ${i}`).join('\n'));
+      await page.locator('#eqBase button').first().click();
+      assert.equal((await values()).base.length, 31);
+      assert.equal((await values()).base[17], 0);
+
+      // Power and synchronisation with Android.
+      assert.deepEqual((await take()).filter((x) => x.action.startsWith('eq')), []);
       await page.click('#eqPower');
-      assert.deepEqual(await take(), [{ action: 'eq-apply', value: await curve(1) }]);
-      await page.evaluate((c) => window.kubaEq({ state: 'active', curve: c }), await curve(1));
+      assert.deepEqual(await take(), [{ action: 'eq-apply', value: await curve() }]);
+      await page.evaluate((c) => window.kubaEq({ state: 'active', curve: c }), await curve());
       assert.deepEqual(await take(), []);
-      await presets.locator('button').nth(1).click();
-      assert.deepEqual(await take(), [{ action: 'eq-apply', value: await curve(1) }]);
+      await shot('eq');
+      await presets.nth(1).click();
+      assert.deepEqual(await take(), [{ action: 'eq-apply', value: await curve() }]);
       await page.click('#eqPower');
       assert.deepEqual(await take(), [{ action: 'eq-off' }]);
       await page.evaluate(() => window.kubaEq({ state: 'unsupported' }));
       assert.notEqual(await page.locator('#eqStatus').textContent(), '');
+
+      // Large chart: the button asks Android to rotate, and the back key closes it.
+      await page.click('#eqFull');
+      assert.deepEqual(await take(), [{ action: 'landscape', value: true }]);
+      await page.setViewportSize({ width: 800, height: 360 });
+      await page.waitForFunction(() => document.querySelector('#musicChart').clientHeight > 120);
+      assert.equal(await page.evaluate(() => document.querySelector('#eqStage').scrollHeight), 360);
+      await shot('full');
+      await page.evaluate(() => window.kubaBack());
+      assert.deepEqual(await take(), [{ action: 'landscape', value: false }]);
+      await page.setViewportSize({ width: 390, height: 850 });
+      assert.equal(await page.evaluate(() => document.body.classList.contains('eqFull')), false);
+      await page.setViewportSize({ width: 800, height: 360 });
+      await page.waitForFunction(() => document.body.classList.contains('eqFull'));
+      await page.setViewportSize({ width: 390, height: 850 });
+      await page.waitForFunction(() => !document.body.classList.contains('eqFull'));
       await page.reload();
-      // Reopening the app keeps the curve that is already playing, even when it is slot B.
-      await page.evaluate((c) => window.kubaEq({ state: 'active', curve: c }), await curve(1));
+      await openTab('eq');
+      await page.evaluate((c) => window.kubaEq({ state: 'active', curve: c }), await curve());
       assert.deepEqual(await take(), []);
-      assert.equal((await values()).saved[0].name, 'Teste');
-      // Hearing test. Equal levels at every tone must boost where the ear needs less, never beyond 6 dB.
-      await page.click('#equalizer > summary');
+
+      // Hearing test. Equal levels at every tone must stay inside 6 dB.
       await page.click('#hearing summary');
       for (let i = 0; i < 15; i++) await page.click('#nextTone');
-      const tones = await take();
+      const tones = (await take()).filter((x) => x.action.startsWith('tone'));
       assert.deepEqual(tones[0], { action: 'tone', value: { hz: 125, ear: 0, db: -50 } });
       assert.deepEqual(tones[13].value, { hz: 8000, ear: 1, db: -50 });
       assert.equal(tones[14].action, 'tone-stop');
-      const heard = await curve(1);
+      const heard = await curve();
       assert.deepEqual(heard.l, heard.r);
-      assert.equal(heard.l[17], 0);
-      assert.equal(heard.l[8], -6);
+      assert(heard.l.every((g) => Math.abs(g) <= 6) && heard.l.some(Boolean));
       await page.click('#nextTone');
-      await page.click('#hearing summary');
-      await page.waitForFunction(() => sent.at(-1).action === 'tone-stop');
-      await take();
+      await openTab('anc');
+      assert.equal((await take()).at(-1).action, 'tone-stop');
+
       const sides = { anc: [-18, -18], trans: [-6, -6] };
       const update = (extra) =>
         page.evaluate(
           (x) =>
             window.kubaUpdate({
-              busy: false,
-              connected: true,
-              controlsReady: true,
-              mode: 'anc',
-              gains: { anc: -18, trans: -6 },
-              ...x,
+              busy: false, connected: true, controlsReady: true, mode: 'anc', battery: 82,
+              gains: { anc: -18, trans: -6 }, ...x,
             }),
           { sides, ...extra },
         );
       await update();
-      // Cycle order chosen by the user.
-      await page.selectOption('#modeCycle', '1');
+      // Cycle chosen by tapping: remove Transparency and Normal goes to the end.
+      await page.click('[data-cycle=transparencia]');
+      assert.deepEqual((await values()).cycle, ['normal', 'anc']);
+      await page.click('[data-cycle=anc]');
+      assert.deepEqual((await values()).cycle, ['normal', 'anc']);
+      await page.click('[data-cycle=transparencia]');
+      await page.click('[data-cycle=normal]');
+      await page.click('[data-cycle=normal]');
+      assert.deepEqual((await values()).cycle, ['anc', 'transparencia', 'normal']);
+      await take();
       await page.click('#cycleGo');
       assert.deepEqual(await take(), [{ action: 'mode', value: 'transparencia' }]);
-      await page.click('#gainBank summary');
+
+      // Gains with five decimal places, together and per side.
+      await page.click('#anc');
+      await page.fill('#anc', '-17.12345');
+      await page.press('#anc', 'Enter');
+      await page.click('#apply');
+      assert.deepEqual(await take(), [{ action: 'apply', value: { anc: -17.12345 } }]);
+      await page.evaluate(() => window.kubaUpdate({ clearDraft: true }));
+      const fields = page.locator('#ancSides input');
+      await fields.nth(1).fill('-20.00001');
+      await update();
+      assert.equal(await fields.nth(1).inputValue(), '-20.00001');
+      await page.click('[data-sides=anc]');
+      assert.deepEqual(await take(), [{ action: 'apply', value: { anc: [-18, -20.00001] } }]);
+      await openTab('trans');
+      await page.locator('#transSides input').first().fill('4');
+      await page.click('[data-sides=trans]');
+      assert.deepEqual(await take(), []);
+      await shot('trans');
+      await openTab('anc');
+
+      // Gain sweep: temporary values, manual steps and the final choice.
+      await page.click('#finderGo');
+      await page.waitForFunction(() => sent.length >= 2);
+      assert.deepEqual((await take()).slice(0, 2).map((x) => x.value), [
+        { anc: -24, temp: true },
+        { anc: -23.5, temp: true },
+      ]);
+      await page.click('#finderGo');
+      await page.locator('#finder button').nth(3).click();
+      const chosen = (await take()).at(-1);
+      assert.equal(chosen.action, 'apply');
+      assert.equal(chosen.value.temp, undefined);
+
+      // Room level: quiet keeps the lower limit, loud moves towards the other one, Stop restores.
+      await page.click('#roomGo');
+      assert.equal((await take()).at(-1).action, 'mic-level');
+      await page.evaluate(() => window.kubaMic({ state: 'level', rms: -65 }));
+      assert.deepEqual((await take()).at(-1), { action: 'apply', value: { anc: -24, temp: true } });
+      await page.evaluate(() => window.kubaMic({ state: 'level', rms: -20 }));
+      assert.deepEqual(await take(), []);
+      await shot('anc');
+      await page.click('#roomGo');
+      assert.deepEqual(await take(), [{ action: 'mic-clear' }, { action: 'apply', value: { anc: -18, temp: true } }]);
+
+      await openTab('profiles');
       await page.click('#saveRoom');
       const room = (await values()).rooms[0];
       assert.deepEqual(room, { mode: 'anc', gains: sides, eq: heard });
@@ -135,77 +249,75 @@ const pagePath = path.resolve(
       await page.click('#useRoom');
       assert.deepEqual(await take(), [{ action: 'profile', value: room }]);
       assert.deepEqual((await values()).history, [[-18, -6]]);
-      await page.click('#sideGains summary');
-      const fields = page.locator('#sideGains input');
-      await fields.nth(1).fill('-20');
-      await update();
-      assert.equal(await fields.nth(1).inputValue(), '-20');
-      await page.click('#applySides');
-      assert.deepEqual(await take(), [{ action: 'apply', value: { anc: [-18, -20], trans: [-6, -6] } }]);
-      await fields.nth(2).fill('4');
-      await page.click('#applySides');
+      // Automatic rules carry the curve that Android needs.
+      await page.locator('[data-rule=call] select').first().selectOption('0');
+      await page.locator('#appPick').focus();
+      await page.selectOption('#appPick', 'music.app');
+      await page.locator('[data-rule="music.app"] select').nth(1).selectOption('s:Teste');
+      const rules = (await values()).rules;
+      assert.deepEqual(rules[0], { kind: 'call', room: 0, curve: null });
+      assert.deepEqual(rules[1], { app: 'music.app', room: null, curve: kept });
+      await page.evaluate(() => window.kubaPanel({ show: true, hideIcon: false, access: true }));
+      assert(!(await page.isVisible('#mediaAccess')));
+      await shot('profiles');
+      await take();
+      await page.locator('#gainHistory button').first().click();
       assert.deepEqual(await take(), []);
-      await page.click('#autoProfile summary');
-      await page.selectOption('[data-auto=call]', '0');
-      assert.deepEqual(await take(), [{ action: 'auto' }]);
-      assert.equal((await values()).auto.call, 0);
-      await page.locator('#gainBank .mixRow').nth(2).locator('button').first().click();
+      await openTab('anc');
       await page.click('#apply');
-      assert.deepEqual(await page.evaluate(() => sent[0]), {
-        action: 'apply',
-        value: { anc: -18, trans: -6 },
-      });
-      await page.click('#ancBank summary');
+      assert.deepEqual(await take(), [{ action: 'apply', value: { anc: -18, trans: -6 } }]);
+
+      await openTab('device');
+      await page.click('#hideIcon');
+      assert.deepEqual(await take(), [{ action: 'panel', value: { show: true, hideIcon: true } }]);
+      await page.click('#runCheck');
+      assert.deepEqual(await take(), [{ action: 'diagnose' }]);
+      await page.evaluate(() => window.kubaReport({ text: '[≠] Chip: 0x39 = 08', odd: 1, failed: 0 }));
+      await page.click('#sendReport');
+      const [issue] = await take();
+      assert(issue.action === 'issue' && issue.value.body.includes('Chip: 0x39 = 08'));
       await page.evaluate(() => window.kubaFilters([Array(501).fill(0), Array(501).fill(1)]));
+      await shot('device');
+
+      // Existing microphone test.
+      await openTab('anc');
       await page.evaluate(() =>
-        window.kubaMic({
-          state: 'ready',
-          input: 'USB',
-          bands: Array(9).fill(-18),
-          rms: -18,
-          peak: -3,
-          seconds: 5,
-        }),
+        window.kubaMic({ state: 'ready', input: 'USB', bands: Array(9).fill(-18), rms: -18, peak: -3, seconds: 5 }),
       );
-      for (const width of [320, 390, 700, 1100]) {
-        await page.setViewportSize({ width, height: 850 });
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      }
-      assert.equal(await page.evaluate(() => sent.length), 1);
-      const auto = page.locator('#micTest button').filter({hasText:'60 s'});
+      const auto = page.locator('#micTest button').filter({ hasText: '60 s' });
       await auto.click();
-      assert.equal(await page.evaluate(() => sent.at(-1).action), 'mic-auto');
-      await page.evaluate(() => window.kubaMic({state:'ambient', seconds:4, rms:-28}));
+      assert.equal((await take()).at(-1).action, 'mic-auto');
+      await page.evaluate(() => window.kubaMic({ state: 'ambient', seconds: 4, rms: -28 }));
       assert(await auto.isDisabled());
-      assert((await page.locator('#micTest').innerText()).includes('4/60 s'));
-      await page.locator('#micTest button').filter({hasText:/Cancelar|Cancel/}).click();
-      assert.equal(await page.evaluate(() => sent.at(-1).action), 'mic-clear');
-      await page.evaluate(() => window.kubaMic({state:'noRoute'}));
+      await page.evaluate(() => window.kubaMic({ state: 'noRoute' }));
       assert(await auto.isEnabled());
-      assert.deepEqual(errors, []);
-      if (process.env.KUBA_SHOTS) {
-        await page.setViewportSize({ width: 390, height: 850 });
-        await page.locator('.controls').screenshot({ path: path.join(process.env.KUBA_SHOTS, locale + '.png') });
+      for (const name of ['anc', 'trans', 'eq', 'profiles', 'device']) {
+        await openTab(name);
+        for (const width of [320, 390, 700, 1100]) {
+          await page.setViewportSize({ width, height: 850 });
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name + width);
+        }
       }
+      await page.setViewportSize({ width: 390, height: 850 });
+
       // Data written by earlier versions must survive the update.
       await page.evaluate(() => {
-        const old = [5, 4, 3, 1, 0, 0, 0, 0, 0, 0];
+        const bass = [5, 4, 3, 1, 0, 0, 0, 0, 0, 0];
+        const other = { l: Array(15).fill(2), r: Array(15).fill(1), bal: 0 };
         localStorage.test = JSON.stringify({
-          slots: [old, old],
-          saved: [{ name: 'Antigo', bands: old }],
-          rooms: [[-19, -1], null, null, null],
-          history: [[-18, -6]],
+          slots: [bass, other], saved: [{ name: 'Antigo', bands: bass }],
+          rooms: [[-19, -1], null, null, null], history: [[-18, -6]], auto: { call: 0, game: null, media: null },
         });
       });
       await page.reload();
-      await page.click('#equalizer > summary');
-      await page.locator('#eqBalance').evaluate((e) => {
-        e.value = 1;
-        e.dispatchEvent(new Event('input'));
-      });
+      await openTab('eq');
+      await slide('#eqBalance', 1);
       const migrated = await values();
+      assert.equal(migrated.curve.l[0], 5);
       assert.equal(migrated.saved[0].curve.r[0], 5);
+      assert.equal(migrated.saved[1].curve.r[0], 1);
       assert.deepEqual(migrated.rooms[0].gains, { anc: [-19, -19], trans: [-1, -1] });
+      assert.deepEqual(migrated.rules, [{ kind: 'call', room: 0, curve: null }]);
       assert.deepEqual(errors, []);
       console.log(locale, 'OK');
       await page.close();

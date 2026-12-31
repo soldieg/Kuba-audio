@@ -46,6 +46,9 @@ internal class AncIdentity private constructor(val protocol: String, val chipCod
         // Preserve the existing cache order even though the wire table groups by side.
         private val profile = listOf(Gain.FF_LEFT, Gain.FF_RIGHT, Gain.TRANS_LEFT, Gain.TRANS_RIGHT)
 
+        /** Version, ANC structure, filter size, chip, ANC channel, filter count and all gains. */
+        val READ_ONLY = listOf(0x04, 0x2E, 0x30, 0x39, 0x3E, 0x43, 0x2C)
+
         fun connect(source: InputStream, output: OutputStream) = Session(source, output)
 
         fun db(value: Float): Double =
@@ -207,16 +210,34 @@ internal class AncIdentity private constructor(val protocol: String, val chipCod
 
         private fun writeGain(gain: Gain, value: Float) {
             query(0x29, little(8).putInt(gain.id).putFloat(value).array())
-            try {
-                Thread.sleep(120)
-            } catch (error: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw Failure(Fault.INTERRUPTED, error)
+            // Usually confirmed on the first reading. The last one still allows the original 120 ms.
+            repeat(4) {
+                try {
+                    Thread.sleep(30)
+                } catch (error: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw Failure(Fault.INTERRUPTED, error)
+                }
+                if (readGain(gain).toBits() == value.toBits()) return
             }
-            if (readGain(gain).toBits() != value.toBits()) throw Failure(Fault.GAIN_MISMATCH, gain)
+            throw Failure(Fault.GAIN_MISMATCH, gain)
         }
 
-        fun readFilters(): List<List<Double>> {
+        /** Writes the current value again to prove that this unit accepts and confirms gain writes. */
+        fun checkGainWrite() {
+            requireControlProfile()
+            writeGain(Gain.FF_LEFT, readGain(Gain.FF_LEFT))
+        }
+
+        /** Sends one of the commands known to only read. Returns the reply without the opcode. */
+        fun probe(command: Int): ByteArray {
+            require(command in READ_ONLY)
+            return query(command).let { it.copyOfRange(1, it.size) }
+        }
+
+        fun readFilters(): List<List<Double>> = FilterResponse.decode(readFilterFile())
+
+        fun readFilterFile(): ByteArray {
             requireControlProfile()
             query(0x3F, "123456".toByteArray(Charsets.US_ASCII))
             val header = query(0x34, little(4).putInt(0).array())
@@ -229,7 +250,7 @@ internal class AncIdentity private constructor(val protocol: String, val chipCod
                 if (part.size != n+1) throw Failure(Fault.FILTER_SIZE)
                 part.copyInto(raw, offset, 1)
             }
-            return FilterResponse.decode(raw)
+            return raw
         }
 
         fun readFilterSize(): Long {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kuba Audio</title>
 <link rel="icon" type="image/png" href="assets/kuba-k.png">
 <meta name="description" content="Controlador experimental independente para o Mali 2; não é um site oficial da Kuba.">
@@ -109,6 +109,50 @@ details.audioTools{padding:12px 0;min-width:0}
 .mode-options .act{min-width:0;min-height:46px;padding:6px 2px;font-size:clamp(11px,3.7vw,14px);overflow-wrap:anywhere}
 .gain-limits{display:inline-flex;gap:6px}
 .gain-limits .act{min-height:42px;padding-inline:8px}
+
+/* Areas */
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:12px 0;border-top:1px solid var(--rule);position:sticky;top:0;z-index:2;background:var(--surface)}
+.controls .tabs .act{min-width:0;min-height:44px;padding:6px 2px;font-size:clamp(11px,3.4vw,14px)}
+.controls .act[aria-selected=true]{border-color:var(--accent);background:var(--accent);color:var(--bg);font-weight:700}
+.tab>section:first-child{border-top:0;padding-top:4px}
+.controls section h3:not(:first-child){margin-top:22px}
+#gainActions{margin-top:9px}
+.act.gold{color:var(--accent);border-color:var(--accent)}
+.option{min-height:40px;font-size:13px}.controls .option input{flex:none;width:20px;height:20px;min-height:0;padding:0}
+.small-field{display:flex;flex-direction:column;gap:4px;flex:1 1 80px;min-width:0;color:var(--muted);font-size:12px}
+.small-field input{flex:none!important;width:100%}
+.controls .message:not(:empty){position:sticky;bottom:10px;z-index:3;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.big-value{display:block;font:700 26px/1.3 var(--mono);color:var(--accent)}
+.rule{padding:10px 0;border-top:1px solid var(--rule)}.rule select{flex:1 1 120px}
+#autoRules .mixRow{margin:6px 0 0}
+.fold{margin-top:14px}.fold summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer}.fold summary::-webkit-details-marker{display:none}
+.controls .audioTools .fold summary{padding:7px 12px;color:var(--ink);font-weight:400}.controls .audioTools .fold[open] summary{color:var(--accent);border-color:var(--accent)}
+textarea{width:100%;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--ink);padding:9px;font:13px var(--mono);resize:vertical}
+/* Equalizer */
+.controls #eqPower{display:block;width:100%;min-height:52px;font-size:16px;font-weight:700}
+.controls #eqPower[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+.stepRow{display:flex;align-items:center;gap:8px;margin:8px 0}
+.stepRow select,.stepRow input[type=number]{flex:1;min-width:0;min-height:46px;text-align:center;text-align-last:center;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--ink);font:700 16px var(--mono)}
+.controls .stepper{min-height:46px;min-width:56px;font-size:18px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.controls .mixRow .stepper{font-size:14px;min-height:42px}
+.balance output{min-width:58px;text-align:right;font-size:12px;color:var(--muted)}
+.balance .stepper{min-width:44px}
+.controls input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:40px;margin:0;padding:0;border:0;background:transparent;touch-action:pan-y;--at:50%}
+.controls input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(to right,var(--accent) var(--at),var(--border) var(--at))}
+.controls input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:50%;border:3px solid var(--surface);background:var(--accent)}
+.controls #media-volume::-webkit-slider-runnable-track{background:var(--border)}
+.savedRow{display:flex;gap:8px;margin:8px 0}.savedRow .act:first-child{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+#eqStage>.mixRow{justify-content:space-between}
+body.eqFull{overflow:hidden}
+body.eqFull #eqStage{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;gap:4px;padding:6px 12px;background:var(--bg)}
+body.eqFull #eqStage .mixRow{margin:0}
+body.eqFull #musicChart{flex:1;min-height:0;height:auto;margin:0}
+body.eqFull .eqControls{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:center}
+body.eqFull .eqControls .stepRow{margin:2px 0}
+body.eqFull .tabs{position:static}
+/* The frame reaches the edges of the screen and closes at the end of the page. */
+body.phone{max-width:none}
+@container (max-width: 710px){.preview-shell .mali-panel{margin-inline:-10px;border-color:#4a4127;border-width:1px;border-radius:20px}.controls section,.tabs{margin-inline:calc(-1*clamp(14px,4cqi,20px));padding-inline:clamp(14px,4cqi,20px)}}
 </style>
 </head><body class="phone">
 <div class="shell preview-shell">
@@ -132,14 +176,34 @@ details.audioTools{padding:12px 0;min-width:0}
 <div class="device-info"><span><span data-text="battery"></span> <b id="battery">—</b></span><span><span data-text="mode"></span> <b class="mode-state" id="mode" data-text="notConnected"></b></span></div>
 <div class="controls">
 <section><div class="compact-row mode-heading"><h3 class="mono-label" data-text="modes"></h3><label class="cache-toggle" data-hint="rememberHint"><input id="remember-settings" type="checkbox"><span data-text="remember"></span></label></div><div class="mode-options" data-modes></div></section>
-<section><h3 class="mono-label" data-text="gains"></h3>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<div class="tab" id="tab-anc">
+<section id="ancGain"><h3 class="mono-label" data-text="gains"></h3>
 <div data-gains></div>
-<div class="compact-row" style="margin-top:9px"><button id="apply" class="act primary" type="button" data-text="apply"></button><button id="reset" class="act" type="button" data-text="restore"></button></div>
+<div class="compact-row" id="gainActions"><button id="apply" class="act primary" type="button" data-text="apply"></button><button id="reset" class="act" type="button" data-text="restore"></button></div>
 </section>
-<details class="audioTools" id="ancBank"></details>
-<details class="audioTools" id="gainBank"></details>
-<details class="audioTools" id="equalizer"></details>
+<section id="ancSides"></section>
+<section id="finder"></section>
 <section class="audioTools" id="micTest"></section>
+</div>
+<div class="tab" id="tab-trans" hidden>
+<section id="transGain"><h3 class="mono-label" data-text="trans"></h3></section>
+<section id="transSides"></section>
+</div>
+<div class="tab" id="tab-eq" hidden><section class="audioTools" id="equalizer"></section></div>
+<div class="tab" id="tab-profiles" hidden><section id="gainBank"></section><section id="autoProfile"></section></div>
+<div class="tab" id="tab-device" hidden>
+<section id="panelOptions"></section>
+<section id="fullCheck"></section>
+<section aria-labelledby="diagnostico">
+<h3 class="mono-label" id="diagnostico" data-text="diagnostic"></h3>
+<div class="compact-row"><button class="act" data-command="ganhos" type="button" data-text="read"></button><button class="act" data-command="info" type="button" data-text="info"></button><button class="act" data-command="exportar-anc" type="button" data-text="export"></button></div>
+<div id="device-result" class="device-result" role="status" hidden></div>
+</section>
+<section id="voices"></section>
+<section class="audioTools" id="ancBank"></section>
+<section><button class="act" id="restore-all" type="button" data-text="restoreAll"></button></section>
+</div>
 <section aria-labelledby="midia">
 <h3 class="mono-label" id="midia" data-text="media"></h3>
 <div class="media-card">
@@ -155,12 +219,6 @@ details.audioTools{padding:12px 0;min-width:0}
   <div class="media-volume"><button class="act" data-command="volume-down" type="button" data-label="down">−</button><input id="media-volume" type="range" min="0" max="100" value="0" disabled><button class="act" data-command="volume-up" type="button" data-label="up">+</button></div>
 </div>
 </section>
-<section aria-labelledby="diagnostico">
-<h3 class="mono-label" id="diagnostico" data-text="diagnostic"></h3>
-<div class="compact-row"><button class="act" data-command="ganhos" type="button" data-text="read"></button><button class="act" data-command="info" type="button" data-text="info"></button><button class="act" data-command="exportar-anc" type="button" data-text="export"></button></div>
-<div id="device-result" class="device-result" role="status" hidden></div>
-</section>
-<section><button class="act" id="restore-all" type="button" data-text="restoreAll"></button></section>
 <p class="message" id="message" role="status"></p>
 </div></div></div></main>
 </div>

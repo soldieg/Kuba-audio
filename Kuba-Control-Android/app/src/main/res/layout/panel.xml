@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/panel_background" android:gravity="center_vertical" android:orientation="vertical"
+    android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+    <LinearLayout android:id="@+id/panel_header" android:layout_width="match_parent" android:layout_height="26dp"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="4dp">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp" android:importantForAccessibility="no"
+            android:src="@drawable/ic_kuba_notification" android:tint="@color/kuba_accent" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:text="@string/panel_name" android:textColor="@color/kuba_ink" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/panel_status" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:layout_weight="1" android:maxLines="1" android:ellipsize="end"
+            android:text="@string/panel_connected" android:textColor="@color/kuba_muted" android:textSize="12sp" />
+        <TextView android:id="@+id/panel_battery" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/kuba_accent" android:textSize="14sp" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="center_vertical" android:minHeight="40dp" android:orientation="horizontal">
+        <TextView android:id="@+id/panel_short" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:gravity="center" android:paddingHorizontal="6dp" android:textColor="@color/kuba_accent"
+            android:textSize="13sp" android:textStyle="bold" android:visibility="gone" />
+        <TextView android:id="@+id/panel_link" style="@style/PanelButton" android:text="@string/panel_link" android:visibility="gone" />
+        <TextView android:id="@+id/mode_a" style="@style/PanelButton" android:text="@string/panel_normal" android:layout_marginStart="6dp" />
+        <TextView android:id="@+id/mode_b" style="@style/PanelButton" android:text="@string/panel_trans" android:layout_marginStart="6dp" />
+        <TextView android:id="@+id/mode_c" style="@style/PanelButton" android:text="@string/panel_anc" android:layout_marginStart="6dp" />
+        <TextView android:id="@+id/panel_eq" style="@style/PanelButton" android:text="@string/panel_eq_off" android:layout_marginStart="6dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/panel_rooms" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center_vertical" android:minHeight="40dp" android:orientation="horizontal">
+        <TextView android:id="@+id/panel_hint" style="@style/PanelButton" android:text="@string/panel_hint" />
+        <TextView android:id="@+id/room_a" style="@style/PanelButton" android:text="" android:layout_marginStart="6dp" android:visibility="gone" />
+        <TextView android:id="@+id/room_b" style="@style/PanelButton" android:text="" android:layout_marginStart="6dp" android:visibility="gone" />
+        <TextView android:id="@+id/room_c" style="@style/PanelButton" android:text="" android:layout_marginStart="6dp" android:visibility="gone" />
+        <TextView android:id="@+id/room_d" style="@style/PanelButton" android:text="" android:layout_marginStart="6dp" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

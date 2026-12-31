@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kuba_dark">#100E0C</color>
+    <color name="kuba_surface">#17150F</color>
+    <color name="kuba_border">#3D3828</color>
+    <color name="kuba_ink">#F4F1E9</color>
+    <color name="kuba_muted">#AAA493</color>
+    <color name="kuba_accent">#F1C84B</color>
+</resources>

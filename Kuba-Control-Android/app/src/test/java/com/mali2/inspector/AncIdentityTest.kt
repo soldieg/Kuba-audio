@@ -140,7 +140,7 @@ class AncIdentityTest {
     }
 
     @Test fun lostVerificationReportsPartialRecovery() {
-        val session = session(gain(.5f), gain(.5f), byteArrayOf(0x29), gain(.3f))
+        val session = session(gain(.5f), gain(.5f), byteArrayOf(0x29), *Array(4) { gain(.3f) })
         val failure = assertThrows(Failure::class.java) { session.setAbsoluteGains(0.0, null) }
         assertEquals(Fault.PARTIAL, failure.fault)
         assertEquals(Fault.GAIN_MISMATCH, (failure.cause as Failure).fault)

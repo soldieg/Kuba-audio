@@ -41,7 +41,8 @@ function refresh(){
  remember.disabled=busy;
  el('restore-all').disabled=busy||!state.controlsReady;
  el('connect').textContent=state.connected?(state.controlsReady?t.connected:busy?t.reading:t.sync):t.connect;
- el('connect').disabled=busy||state.controlsReady;
+ el('connect').disabled=busy;
+ el('connect').title=state.connected&&state.controlsReady?t.disconnect:'';
  el('top-status').textContent=!state.bluetoothEnabled?t.btOff:!state.connected?t.deviceOffline:
    state.controlsReady?t.online:busy?t.loading:t.audioOnly;
  el('top-dot').style.background=state.connected?'var(--success)':'#be7869';
@@ -54,7 +55,7 @@ function refresh(){
 
  }
  for(const row of rows){const input=row.querySelector('input');const value=staged[row.dataset.kind]??state.gains[row.dataset.kind];
-   if(document.activeElement!==input||input.readOnly)input.value=value==null?'':Number(value).toLocaleString(document.documentElement.lang,{minimumFractionDigits:2,maximumFractionDigits:2});
+   if(document.activeElement!==input||input.readOnly)input.value=value==null?'':Number(value).toLocaleString(document.documentElement.lang,{minimumFractionDigits:2,maximumFractionDigits:5});
  }
  el('apply').disabled=busy||!state.controlsReady||Object.keys(staged).length===0;
 }
@@ -62,7 +63,7 @@ function message(value){el('message').textContent=value;}
 function stage(row,value){
  const kind=row.dataset.kind;
  if(!Number.isFinite(value)||value< -30||value>(kind==='anc'?3:0)){message(t.gain);refresh();return;}
- staged[kind]=Math.round(value*100)/100;message(t.staged);refresh();
+ staged[kind]=Math.round(value*1e5)/1e5;message(t.staged);refresh();
 }
 function dispatch(action,value){window.KubaNative.send(JSON.stringify({action,value}));}
 window.kubaUpdate=update=>{
@@ -73,7 +74,7 @@ window.kubaUpdate=update=>{
  Object.assign(state,update);
  refresh();
 };
-el('connect').onclick=()=>dispatch('connect');
+el('connect').onclick=()=>dispatch(state.connected&&state.controlsReady?'disconnect':'connect');
 el('apply').onclick=()=>{if(window.keepGains())dispatch('apply',{...staged});};
 el('reset').onclick=()=>{if(window.keepGains())dispatch('reset');};
 el('restore-all').onclick=()=>{if(window.keepGains())dispatch('restore');};

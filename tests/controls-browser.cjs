@@ -50,11 +50,13 @@ const assert=require('node:assert/strict');
  await page.evaluate(()=>window.kubaUpdate({connected:true,controlsReady:true,gains:{anc:-18,trans:-6},battery:72,mode:'anc'}));
  await checkPhoto('connected');
  await page.click('[data-mode=transparencia]');
+ await page.click('[data-tab=trans]');
  await page.click('[data-limit="-30"]');
  await page.click('#apply');
  await page.click('[data-limit="0"]');
  await page.click('#apply');
  await page.click('#remember-settings');
+ await page.click('[data-tab=device]');
  await page.click('[data-command="exportar-anc"]');
  let sent=await page.evaluate(()=>commands);
 
@@ -67,8 +69,11 @@ const assert=require('node:assert/strict');
  assert.equal(await page.inputValue('#trans'),lang==='en-US'?'-9.00':'-9,00');
  assert(await page.isDisabled('#apply'));
  for(const selector of ['[data-command=prev]','[data-command=toggle]','[data-command=next]','[data-command=volume-down]','[data-command=volume-up]','[data-command=ganhos]','[data-command=info]','#reset','#restore-all']){
+ await page.click(`[data-tab=${selector==='#reset'?'anc':'device'}]`);
  await page.click(selector);
  }
+ await page.click('#connect');
+ assert.equal(await page.evaluate(()=>commands.pop().action),'disconnect');
  assert.deepEqual(await page.evaluate(()=>commands.slice(-9).map(c=>c.action)),['prev','toggle','next','volume-down','volume-up','ganhos','info','reset','restore']);
  } else {
  await page.click('#connect');

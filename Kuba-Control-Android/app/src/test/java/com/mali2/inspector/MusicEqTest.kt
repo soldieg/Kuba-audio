@@ -53,13 +53,17 @@ class MusicEqTest {
         assertEquals(0.1f, ToneTest.samples(1000.0, 0, 20.0).max(), 0.002f)
     }
 
-    @Test fun callsWinOverGamesAndMusic() {
+    @Test fun callsWinThenTheAppThenTheKindOfSound() {
         val media = AudioAttributes.USAGE_MEDIA
         val game = AudioAttributes.USAGE_GAME
-        assertEquals(AutoProfile.Kind.CALL, AutoProfile.kind(listOf(media, game), true))
-        assertEquals(AutoProfile.Kind.GAME, AutoProfile.kind(listOf(media, game), false))
-        assertEquals(AutoProfile.Kind.MEDIA, AutoProfile.kind(listOf(media), false))
-        assertNull(AutoProfile.kind(listOf(AudioAttributes.USAGE_NOTIFICATION), false))
+        val rules = AutoProfile.Kind.entries.map { AutoProfile.Rule(it, null, it.ordinal, null) } +
+            AutoProfile.Rule(null, "music.app", 3, null)
+        fun room(usages: List<Int>, call: Boolean, app: String?) = AutoProfile.choose(rules, usages, call, app)?.room
+        assertEquals(0, room(listOf(media, game), true, "music.app"))
+        assertEquals(3, room(listOf(media, game), false, "music.app"))
+        assertEquals(1, room(listOf(media, game), false, "other.app"))
+        assertEquals(2, room(listOf(media), false, null))
+        assertNull(room(listOf(AudioAttributes.USAGE_NOTIFICATION), false, null))
     }
 
     @Test fun cycleWrapsAndStartsAtTheFirstMode() {

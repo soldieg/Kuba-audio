@@ -87,7 +87,6 @@
     <string name="volume_fixed">Volume fixo</string>
     <string name="toggle">Reproduzir ou pausar</string>
     <string name="filters_loaded">Curvas lidas do fone.</string>
-    <string name="keep_channel">Perfil e equalizador</string>
     <string name="keep_title">Perfil do Mali 2 ativo</string>
     <string name="keep_text">Mantendo o que você fixou</string>
     <string name="eq_active">Equalizador ligado na música</string>
@@ -100,4 +99,27 @@
     <string name="tile_offline">Desconectado</string>
     <string name="tile_failed">Tente de novo</string>
     <string name="tile_manual">Abra as configurações rápidas do Android, toque em editar e adicione Modo do Mali 2.</string>
+    <string name="keep_channel">Painel do Mali 2</string>
+    <string name="keep_channel_hidden">Painel sem ícone na barra</string>
+    <string name="panel_name">Mali 2</string>
+    <string name="panel_connected">Conectado</string>
+    <string name="panel_link">Conectar</string>
+    <string name="panel_normal">Normal</string>
+    <string name="panel_anc">ANC</string>
+    <string name="panel_trans">Transp.</string>
+    <string name="panel_eq_on">EQ ligado</string>
+    <string name="panel_eq_off">EQ</string>
+    <string name="panel_hint">Guarde um perfil no app</string>
+    <string name="widget_description">Modos, equalizador, perfis e bateria do Mali 2</string>
+    <string name="widget_manual">Segure a tela inicial, abra Widgets e procure Kuba Audio.</string>
+    <string name="tile_ready">O botão já está nas configurações rápidas. Deslize o painel até encontrar Modo do Mali 2.</string>
+    <string name="media_watch">Kuba Audio: app que está tocando</string>
+    <string name="disconnect_manual">Este celular não deixa o app desconectar. Use a tela de Bluetooth.</string>
+    <string name="report_done">Diagnóstico concluído.</string>
+    <string-array name="room_names">
+        <item>Escritório</item>
+        <item>Rua</item>
+        <item>Academia</item>
+        <item>Transporte</item>
+    </string-array>
 </resources>

@@ -87,7 +87,6 @@
     <string name="volume_fixed">Fixed volume</string>
     <string name="toggle">Play or pause</string>
     <string name="filters_loaded">Curves read from the earbuds.</string>
-    <string name="keep_channel">Profile and equalizer</string>
     <string name="keep_title">Mali 2 profile active</string>
     <string name="keep_text">Keeping what you pinned</string>
     <string name="eq_active">Equalizer on for music</string>
@@ -100,4 +99,27 @@
     <string name="tile_offline">Disconnected</string>
     <string name="tile_failed">Try again</string>
     <string name="tile_manual">Open Android Quick Settings, tap edit and add Mali 2 mode.</string>
+    <string name="keep_channel">Mali 2 panel</string>
+    <string name="keep_channel_hidden">Panel without status bar icon</string>
+    <string name="panel_name">Mali 2</string>
+    <string name="panel_connected">Connected</string>
+    <string name="panel_link">Connect</string>
+    <string name="panel_normal">Normal</string>
+    <string name="panel_anc">ANC</string>
+    <string name="panel_trans">Transp.</string>
+    <string name="panel_eq_on">EQ on</string>
+    <string name="panel_eq_off">EQ</string>
+    <string name="panel_hint">Save a profile in the app</string>
+    <string name="widget_description">Mali 2 modes, equalizer, profiles and battery</string>
+    <string name="widget_manual">Hold the home screen, open Widgets and look for Kuba Audio.</string>
+    <string name="tile_ready">The button is already in Quick Settings. Swipe the panel to find Mali 2 mode.</string>
+    <string name="media_watch">Kuba Audio: app that is playing</string>
+    <string name="disconnect_manual">This phone does not let the app disconnect. Use the Bluetooth screen.</string>
+    <string name="report_done">Diagnostics finished.</string>
+    <string-array name="room_names">
+        <item>Office</item>
+        <item>Street</item>
+        <item>Gym</item>
+        <item>Transit</item>
+    </string-array>
 </resources>
