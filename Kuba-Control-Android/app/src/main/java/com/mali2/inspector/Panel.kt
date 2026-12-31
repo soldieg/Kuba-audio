@@ -56,7 +56,12 @@ internal object Panel {
         views.show(R.id.panel_header, size != Size.LINE)
         views.show(R.id.panel_short, size == Size.LINE)
         views.show(R.id.panel_link, !connected)
-        views.setOnClickPendingIntent(R.id.panel_link, action(context, ProfileService.ACTION_LINK, 0))
+        // Recent Android versions refuse a connection asked from the background, so the screen does it.
+        views.setOnClickPendingIntent(R.id.panel_link, PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_LINK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE
+        ))
 
         val cycle = SavedProfiles.cycle(context)
         modeButtons.forEachIndexed { index, id ->

@@ -182,6 +182,10 @@ impl App {
     fn poll(&mut self) {
         while let Ok(state) = self.updates.try_recv() {
             self.view = state;
+            // A newer state may follow at once, so keep the report outside the view.
+            if let Some(report) = self.view.report.take() {
+                self.controls.set_report(report);
+            }
             if self.view.restored {
                 if let Some(editor) = self.curves.as_mut() {
                     editor.reset();
@@ -339,6 +343,7 @@ impl eframe::App for App {
 impl Drop for App {
     fn drop(&mut self) {
         if let Some(sender) = &self.commands {
+            self.controls.studio.finish();
             let _ = sender.send(bluetooth::Command::Shutdown);
         }
     }

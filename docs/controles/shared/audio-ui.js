@@ -39,7 +39,7 @@ globalThis.KubaUI = {
         input.type = 'number';
         input.min = '-30';
         input.max = kind === 'anc' ? '3' : '0';
-        input.step = '0.01';
+        input.step = 'any';
       }
       function stepButton(step) {
         const button = document.createElement('button');

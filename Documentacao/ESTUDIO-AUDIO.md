@@ -1,6 +1,6 @@
 # Funções do Kuba Audio
 
-Vale para Android 1.3.0 Beta 10 e Windows 0.3.0 Beta 1. As funções marcadas como experimentais e o uso com o fone real ainda precisam de validação.
+Vale para a versão 1.4.0, no Windows e no Android. A versão web tem parte das funções: veja [Novidades](NOVIDADES.md). As funções marcadas como experimentais e o uso com o fone real ainda precisam de validação.
 
 ## Organização da tela
 

@@ -193,6 +193,9 @@ pub fn folder() -> Option<PathBuf> {
 pub fn write(folder: &Path, curve: Option<&Curve>) -> io::Result<()> {
     let text = curve.map_or_else(|| "# Kuba Audio: EQ off\r\n".into(), Curve::commands);
     let path = folder.join(FILE);
+    if curve.is_none() && !path.exists() {
+        return Ok(());
+    }
     if fs::read_to_string(&path).ok().as_deref() != Some(&text) {
         fs::write(&path, text)?;
     }
@@ -257,6 +260,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let main = dir.path().join("config.txt");
         fs::write(&main, "Preamp: -3 dB\r\n").unwrap();
+        write(dir.path(), None).unwrap();
+        assert!(!dir.path().join(FILE).exists(), "nothing to turn off yet");
         let mut curve = Curve::factory(1, 10);
         curve.bal = 2.;
         write(dir.path(), Some(&curve)).unwrap();

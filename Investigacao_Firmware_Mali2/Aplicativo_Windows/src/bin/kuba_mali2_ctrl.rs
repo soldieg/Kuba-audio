@@ -187,13 +187,13 @@ impl Anc {
                     let txt = match op {
                         0x39 => match d.get(1) {
                             Some(0x07) => "JL710N (0x07)".to_string(),
-                            Some(v) => localized!("codigo 0x{v:02X}", "code 0x{v:02X}"),
+                            Some(v) => localized!("código 0x{v:02X}", "code 0x{v:02X}"),
                             None => body,
                         },
                         0x2E => match d.get(1) {
                             Some(1) => "FF (feed-forward)".to_string(),
                             Some(2) => "FB (feedback)".to_string(),
-                            Some(3) => text("hibrida", "hybrid").to_string(),
+                            Some(3) => text("híbrida", "hybrid").to_string(),
                             _ => body,
                         },
                         0x3E => match d.get(1) {
@@ -269,7 +269,7 @@ impl Anc {
             return Err(localized!("recusa 0x{:02X}", "rejected 0x{:02X}", h.get(1).copied().unwrap_or(0)));
         }
         if h.first() != Some(&0x34) || h.len() != 5 {
-            return Err(localized!("cabecalho inesperado: {}", "unexpected header: {}", hex(&h)));
+            return Err(localized!("cabeçalho inesperado: {}", "unexpected header: {}", hex(&h)));
         }
         let total = u32::from_le_bytes([h[1], h[2], h[3], h[4]]) as usize;
         if id == 2 && total != 236 {
@@ -303,13 +303,13 @@ impl Anc {
 fn gain_labels() -> [(u32, &'static str); 8] {
     [
         (0x14, text("L FF (cancelamento esq)", "Left FF (cancellation)")),
-        (0x1F, text("L FB (realimentacao esq)", "Left FB (feedback)")),
-        (0x44, text("L transparencia esq", "Left transparency")),
-        (0x57, text("L compensacao esq", "Left compensation")),
+        (0x1F, text("L FB (realimentação esq)", "Left FB (feedback)")),
+        (0x44, text("L transparência esq", "Left transparency")),
+        (0x57, text("L compensação esq", "Left compensation")),
         (0x58, text("R FF (cancelamento dir)", "Right FF (cancellation)")),
-        (0x59, text("R FB (realimentacao dir)", "Right FB (feedback)")),
-        (0x5A, text("R transparencia dir", "Right transparency")),
-        (0x5B, text("R compensacao dir", "Right compensation")),
+        (0x59, text("R FB (realimentação dir)", "Right FB (feedback)")),
+        (0x5A, text("R transparência dir", "Right transparency")),
+        (0x5B, text("R compensação dir", "Right compensation")),
     ]
 }
 
@@ -364,7 +364,7 @@ fn media_session() -> Option<windows::Media::Control::GlobalSystemMediaTransport
 
 fn media_info() -> String {
     let Some(s) = media_session() else {
-        return text("Nenhuma sessao de midia ativa.", "No active media session.").to_string();
+        return text("Nenhuma sessão de mídia ativa.", "No active media session.").to_string();
     };
     let app = s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
     let st = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).unwrap_or(PlayStatus::Closed);
@@ -379,7 +379,7 @@ fn media_info() -> String {
     let props = s.TryGetMediaPropertiesAsync().and_then(|o| o.join()).ok();
     let title = props.as_ref().and_then(|p| p.Title().ok()).map(|h| h.to_string()).unwrap_or_default();
     let artist = props.as_ref().and_then(|p| p.Artist().ok()).map(|h| h.to_string()).unwrap_or_default();
-    let mut out = localized!("app: {app}\nestado: {st_nome}\ntitulo: {title}\nartista: {artist}", "app: {app}\nstatus: {st_nome}\ntitle: {title}\nartist: {artist}");
+    let mut out = localized!("app: {app}\nestado: {st_nome}\ntítulo: {title}\nartista: {artist}", "app: {app}\nstatus: {st_nome}\ntitle: {title}\nartist: {artist}");
     if let Ok(tl) = s.GetTimelineProperties() {
         let pos = tl.Position().map(|d| d.Duration).unwrap_or(0) as f64 / 1e7;
         let end = tl.EndTime().map(|d| d.Duration).unwrap_or(0) as f64 / 1e7;
@@ -392,13 +392,13 @@ fn media_info() -> String {
 
 fn media_cmd(cmd: &str) -> String {
     let Some(s) = media_session() else {
-        return text("Nenhuma sessao de midia ativa.", "No active media session.").to_string();
+        return text("Nenhuma sessão de mídia ativa.", "No active media session.").to_string();
     };
     let r = match cmd {
         "toggle" => s.TryTogglePlayPauseAsync().and_then(|o| o.join()),
         "next" => s.TrySkipNextAsync().and_then(|o| o.join()),
         "prev" => s.TrySkipPreviousAsync().and_then(|o| o.join()),
-        _ => return text("comando invalido", "invalid command").to_string(),
+        _ => return text("comando inválido", "invalid command").to_string(),
     };
     match r {
         Ok(true) => text("Comando aceito pelo player do Windows.", "Windows player accepted the command.").to_string(),

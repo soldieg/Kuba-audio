@@ -32,6 +32,9 @@
           <section>
             <h2 class="label" data-text="modes">Modos de áudio</h2>
             <div class="actions" data-modes></div>
+            <p class="hint" data-text="cycleHint"></p>
+            <div class="actions" id="cycle"></div>
+            <div class="actions follow"><button class="button" type="button" id="cycle-go"></button></div>
           </section>
           <section>
             <h2 class="label" data-text="gains">Ganhos dos tipos de áudio</h2>
@@ -42,6 +45,22 @@
                 <button id="restore" class="button" type="button" data-text="restore">Restaurar ganhos</button>
               </div>
             </form>
+            <h3 class="part" data-text="eachSide"></h3>
+            <div id="sides"></div>
+            <p class="hint" data-text="eachSideHint"></p>
+          </section>
+          <section>
+            <h2 class="label" data-text="profiles"></h2>
+            <div class="actions" id="rooms"></div>
+            <p class="hint" id="room-info"></p>
+            <div class="actions">
+              <button class="button" type="button" id="room-save" data-text="saveProfile"></button>
+              <button class="button" type="button" id="room-use" data-text="useProfile"></button>
+            </div>
+            <p class="hint" data-text="profileHint"></p>
+            <h3 class="part" data-text="history"></h3>
+            <p class="hint" id="history-hint" data-text="historyHint"></p>
+            <div class="actions" id="history"></div>
           </section>
           <section>
             <h2 class="label" data-text="diagnostic">Fone e diagnóstico</h2>
@@ -49,10 +68,36 @@
               <button class="button" type="button" id="read" data-text="read">Ler ganhos ANC</button>
               <button class="button" type="button" id="info" data-text="info">Dados do fone</button>
               <button class="button" type="button" id="export" data-text="export">Exportar diagnóstico</button>
+              <button class="button" type="button" id="full-check" data-text="fullCheck"></button>
             </div>
             <pre id="details" hidden></pre>
+            <div class="actions"><button class="button" type="button" id="issue" hidden data-text="issue"></button></div>
           </section>
         </fieldset>
+        <details id="experimental">
+          <summary class="button">Experimental</summary>
+          <section>
+            <h2 class="label" data-text="finder"></h2>
+            <p class="hint" data-text="finderHint"></p>
+            <div class="small-fields">
+              <label><span data-text="finderFrom"></span><input id="finder-from" type="number" min="-30" max="3" step="any" value="-24"></label>
+              <label><span data-text="finderTo"></span><input id="finder-to" type="number" min="-30" max="3" step="any" value="-12"></label>
+              <label><span data-text="finderStep"></span><input id="finder-step" type="number" min="0.00001" max="6" step="any" value="0.5"></label>
+            </div>
+            <output id="finder-value"></output>
+            <div class="actions">
+              <button class="button" type="button" id="finder-go"></button>
+              <button class="button" type="button" id="finder-keep" data-text="finderKeep"></button>
+              <button class="button" type="button" id="finder-cancel" data-text="cancel"></button>
+            </div>
+          </section>
+          <section>
+            <h2 class="label" data-text="curves"></h2>
+            <p class="hint" data-text="curvesHint"></p>
+            <div class="actions"><button class="button" type="button" id="curves-read" data-text="curvesRead"></button></div>
+            <div id="curves" hidden></div>
+          </section>
+        </details>
         <p class="hint" data-text="limits">Para bateria, mídia, volume do sistema e reaplicação automática de ajustes, use o app nativo.</p>
       </div>
     </section>

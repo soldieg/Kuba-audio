@@ -16,7 +16,7 @@ Esta documentação registra o que foi reproduzido na unidade do mantenedor. A d
 8. **Equalização e demais funções.** A curva de resposta publicada pela Kuba é uma medição acústica do produto. Os coeficientes ANC exportados são dados do cancelamento. A leitura e gravação do EQ interno de música, bateria por lado, bateria do estojo, redução de vento e configuração de multiponto continuam sem confirmação pelo app. Alguns ensaios de funções desconhecidas produziram alterações temporárias no áudio. Esses ensaios não fazem parte dos fluxos de instalação e uso.
 
 9. **Arquivos e parâmetros.** Em dezembro de 2026, a leitura revelou um banco de filtros de 496 bytes e um arquivo de ganhos e opções de 236 bytes. Consultamos os parâmetros de `0x00` a `0xFF`. O fone respondeu aos ganhos e à calibração dos microfones, e recusou os demais. Os nomes vêm do SDK público do chip e não provam o que a fabricante compilou.
-10. **Limites do canal.** Não há comando conhecido para vozes, equalizador interno, Modo Jogo ou ordem dos modos no toque. O fone também não avisa quando o modo muda pelo toque. O equalizador da beta age no computador ou no celular.
+10. **Limites do canal.** Não há comando conhecido para vozes, equalizador interno, Modo Jogo ou ordem dos modos no toque. O fone também não avisa quando o modo muda pelo toque. O equalizador do app age no computador ou no celular.
 
 A lista completa está em [Todas as funções conhecidas do fone](FUNCOES-DO-FONE.md).
 
@@ -32,7 +32,7 @@ A lista completa está em [Todas as funções conhecidas do fone](FUNCOES-DO-FON
 | Bateria geral | Propriedade do dispositivo no Windows ou dado atribuível no Android, quando disponível | Windows e Android |
 | Volume e reprodução | APIs de mídia do sistema operacional | Windows e Android |
 | Modo Jogo | Gesto documentado pela fabricante. Controle por software e ganho de latência ainda não confirmados. | Pesquisa |
-| EQ interno | A curva acústica publicada é referência externa. Acesso a presets e bandas do fone ainda não confirmado. | Sem comando conhecido. A beta equaliza no computador ou no celular |
+| EQ interno | A curva acústica publicada é referência externa. Acesso a presets e bandas do fone ainda não confirmado. | Sem comando conhecido. O app equaliza no computador ou no celular |
 | Bateria por lado e estojo, modo ativo, gestos configuráveis, vento e multiponto | Sem leitura ou controle validado na unidade. Multiponto e gestos físicos constam nas fontes do fabricante. | Pesquisa |
 | Versão comercial do firmware | A identificação ANC informa protocolo e família, sem confirmar esse campo. | Desconhecida |
 

@@ -19,6 +19,8 @@ pub struct Finder {
     /// Gains to put back on Cancel.
     before: Option<[f64; 2]>,
     next: Option<Instant>,
+    /// Gains that Cancel must put back as soon as the earbuds are free.
+    owed: Option<[f64; 2]>,
 }
 impl Default for Finder {
     fn default() -> Self {
@@ -29,6 +31,7 @@ impl Default for Finder {
             value: None,
             before: None,
             next: None,
+            owed: None,
         }
     }
 }
@@ -59,6 +62,22 @@ impl Finder {
         self.value = None;
         self.before.take()
     }
+    /// Pauses the sweep when its controls are no longer on the screen.
+    pub fn leave(&mut self) {
+        self.next = None;
+    }
+    fn cancel(&mut self) {
+        self.owed = self.reset();
+    }
+    pub fn give_back(&mut self, view: &View) -> Option<Command> {
+        if !view.connected {
+            self.owed = None;
+        }
+        if view.busy {
+            return None;
+        }
+        self.owed.take().map(|before| send(before, true))
+    }
     pub fn show(&mut self, ui: &mut egui::Ui, view: &View) -> Option<Command> {
         let ready = view.connected && !view.busy;
         let mut request = None;
@@ -72,7 +91,7 @@ impl Finder {
                 "Find the best gain (experimental)",
             ),
         );
-        ui.label(t(
+        crate::studio::note(ui, t(
             "Fique perto do ruído, como um ventilador. O ganho anda sozinho. Clique em Parar aqui quando o ruído sumir mais.",
             "Stay near the noise, such as a fan. The gain moves on its own. Click Stop here when the noise fades most.",
         ));
@@ -138,11 +157,8 @@ impl Finder {
                     request = Some(send([value; 2], false));
                 }
             }
-            if ui
-                .add_enabled(ready, control_button(t("Cancelar", "Cancel"), false))
-                .clicked()
-            {
-                request = self.reset().map(|before| send(before, true));
+            if pill_button(ui, t("Cancelar", "Cancel"), false).clicked() {
+                self.cancel();
             }
         });
         if let Some(value) = self.value {
@@ -173,6 +189,29 @@ impl Finder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancel_waits_for_the_earbuds() {
+        let mut f = Finder {
+            value: Some(-20.),
+            before: Some([-18., -17.]),
+            next: Some(Instant::now()),
+            ..Default::default()
+        };
+        let mut view = View {
+            connected: true,
+            busy: true,
+            ..Default::default()
+        };
+        f.cancel();
+        assert!(f.next.is_none() && f.value.is_none());
+        assert!(f.give_back(&view).is_none());
+        view.busy = false;
+        assert!(matches!(
+            f.give_back(&view),
+            Some(Command::Sides([Some([-18., -17.]), None], true))
+        ));
+        assert!(f.give_back(&view).is_none());
+    }
     #[test]
     fn sweep_stays_inside_the_range_in_both_directions() {
         for (from, to, count) in [(-24., -12., 25), (-12., -24., 25), (-18., -17.7, 1)] {

@@ -33,7 +33,7 @@ article span{font:500 .8rem ui-monospace,monospace;color:var(--muted)}
 
 #downloads h2{margin-top:8px}
 .summary{max-width:78ch;margin-bottom:22px}
-#downloads article{grid-template-rows:auto 1fr auto auto}
+#downloads article{grid-template-rows:auto 1fr auto}
 .stable{font-size:.9rem;color:var(--muted)}
 .stable:hover{color:var(--gold)}
 .release-links{margin:18px 0 12px}

@@ -2,26 +2,46 @@
 
 [English](#whats-new-and-feature-status)
 
-Beta 3 do Kuba Audio, com **Windows 0.3.0 Beta 1** e **Android 1.3.0 Beta 10**.
+Kuba Audio **1.4.0** para Windows e Android, com a versão web atualizada.
 
-As versões novas passaram nos testes automáticos, com Bluetooth simulado. Elas ainda não foram validadas com o fone real. O uso detalhado está em [Funções do Kuba Audio](ESTUDIO-AUDIO.md).
+As versões passaram nos testes automáticos, com Bluetooth simulado. Elas ainda não foram validadas com o fone real. O uso detalhado está em [Funções do Kuba Audio](ESTUDIO-AUDIO.md).
 
-## O que entrou nesta beta
+## O que há em cada versão
 
-| Função | Windows | Android |
+| Função | Windows | Android | Web |
+| --- | --- | --- | --- |
+| Tela com ANC, Transparência, Equalização e Perfis | Sim | Sim | Não |
+| Equalizador de 10, 15 ou 31 bandas, por lado | Sim, com Equalizer APO | Sim, Android 9 ou superior | Não |
+| Desfazer, presets e JSON de equalização | Sim | Sim | Não |
+| Ganho com até cinco casas decimais e por lado | Sim | Sim | Sim |
+| Sequência livre de modos | Sim | Sim | Sim |
+| Perfil automático por aplicativo | Sim | Sim | Não |
+| Teste auditivo por tons | Sim | Sim | Não |
+| Diagnóstico completo e envio para o GitHub | Sim | Sim | Sim |
+| Widget, painel na notificação e botão rápido | Não | Sim | Não |
+| Tocar em Conectado para desconectar | Não | Sim | Não |
+| Ícone perto do relógio e atalhos | Sim | Não | Não |
+| Encontrar qualquer Mali 2 pelo nome | Sim | Já existia | Não |
+| Perfis, histórico de ganhos e leitura das curvas de ANC | Sim | Sim | Sim |
+
+## Correções da 1.4.0
+
+A revisão do código das três versões encontrou estes erros, já corrigidos:
+
+| Onde | O que acontecia | Agora |
 | --- | --- | --- |
-| Tela com ANC, Transparência, Equalização e Perfis | Sim | Sim |
-| Equalizador de 10, 15 ou 31 bandas, por lado | Sim, com Equalizer APO | Sim, Android 9 ou superior |
-| Desfazer, presets e JSON de equalização | Sim | Sim |
-| Ganho com até cinco casas decimais e por lado | Sim | Sim |
-| Sequência livre de modos | Sim | Sim |
-| Perfil automático por aplicativo | Sim | Sim |
-| Teste auditivo por tons | Sim | Sim |
-| Diagnóstico completo e envio para o GitHub | Sim | Sim |
-| Widget, painel na notificação e botão rápido | Não | Sim |
-| Tocar em Conectado para desconectar | Não | Sim |
-| Ícone perto do relógio e atalhos | Sim | Não |
-| Encontrar qualquer Mali 2 pelo nome | Sim | Já existia |
+| Windows e Android | **Cancelar** a busca de ganho podia não devolver o valor anterior | Espera o fone ficar livre e devolve o ganho de cada lado |
+| Windows e Android | Arrastar um controle do equalizador criava muitos passos de desfazer | Cada arraste é um passo |
+| Windows | O equalizador de um perfil automático podia continuar ligado depois de fechar o app | Termina com o app. Só fica o equalizador que você ligou |
+| Windows | O teste auditivo tocava através do equalizador | O equalizador fica fora do teste |
+| Windows | O microfone e a busca de ganho continuavam ao trocar de aba | Param ao sair da aba |
+| Windows | Mudar uma regra automática em uso não tinha efeito | Vale na hora |
+| Windows | O resultado do diagnóstico podia se perder. O cabeçalho mostrava **Conectando…** em qualquer comando | Corrigidos |
+| Windows | A pergunta de **Restaurar** aparecia fora da tela | A tela rola até ela |
+| Android | **Conectar** no widget podia não fazer nada em versões recentes do sistema | Abre o app e conecta |
+| Android | Negar o microfone deixava o ajuste pelo ambiente parado em **Ouvindo** | O teste termina e o ganho volta |
+| Android | O app fechava e reabria o canal com o fone ao iniciar | Usa o canal que já está aberto |
+| Web | Faltavam funções que os apps já tinham | Ver a tabela acima |
 
 ## O que já foi confirmado no fone
 
@@ -39,6 +59,7 @@ Estas funções foram usadas pelo mantenedor em uma unidade, em versões anterio
 - Ganho por lado. Falta confirmar no ouvido qual lado físico muda.
 - Widget, notificação, botão rápido, bandeja e atalhos.
 - Desconexão pelo aplicativo e diagnóstico completo.
+- As funções novas da versão web.
 
 ## O que é experimental
 
@@ -57,26 +78,46 @@ Não há comando conhecido para o equalizador interno, as vozes, o Modo Jogo, a 
 
 # What's new and feature status
 
-Kuba Audio Beta 3, with **Windows 0.3.0 Beta 1** and **Android 1.3.0 Beta 10**.
+Kuba Audio **1.4.0** for Windows and Android, with the web version updated.
 
 The new versions passed automated tests with simulated Bluetooth. They have not been validated with real earbuds yet.
 
-## New in this beta
+## Features by version
 
-| Feature | Windows | Android |
+| Feature | Windows | Android | Web |
+| --- | --- | --- | --- |
+| ANC, Transparency, Equalizer, and Profiles tabs | Yes | Yes | No |
+| 10, 15, or 31 band equalizer, per side | Yes, with Equalizer APO | Yes, Android 9 or later | No |
+| Undo, presets, and equalizer JSON | Yes | Yes | No |
+| Gain with up to five decimal places and per side | Yes | Yes | Yes |
+| Custom mode sequence | Yes | Yes | Yes |
+| Automatic profile per app | Yes | Yes | No |
+| Tone hearing test | Yes | Yes | No |
+| Full diagnostics and GitHub reports | Yes | Yes | Yes |
+| Widget, notification panel, and quick tile | No | Yes | No |
+| Tap Connected to disconnect | No | Yes | No |
+| Tray icon and shortcuts | Yes | No | No |
+| Find any Mali 2 by name | Yes | Already available | No |
+| Profiles, gain history, and ANC curve reads | Yes | Yes | Yes |
+
+## Fixes in 1.4.0
+
+A code review of the three versions found these errors, now fixed:
+
+| Where | What happened | Now |
 | --- | --- | --- |
-| ANC, Transparency, Equalizer, and Profiles tabs | Yes | Yes |
-| 10, 15, or 31 band equalizer, per side | Yes, with Equalizer APO | Yes, Android 9 or later |
-| Undo, presets, and equalizer JSON | Yes | Yes |
-| Gain with up to five decimal places and per side | Yes | Yes |
-| Custom mode sequence | Yes | Yes |
-| Automatic profile per app | Yes | Yes |
-| Tone hearing test | Yes | Yes |
-| Full diagnostics and GitHub reports | Yes | Yes |
-| Widget, notification panel, and quick tile | No | Yes |
-| Tap Connected to disconnect | No | Yes |
-| Tray icon and shortcuts | Yes | No |
-| Find any Mali 2 by name | Yes | Already available |
+| Windows and Android | **Cancel** in the gain search could fail to restore the previous value | It waits until the earbuds are free and restores the gain of each side |
+| Windows and Android | Dragging an equalizer control created many undo steps | Each drag is one step |
+| Windows | The equalizer of an automatic profile could stay on after the app closed | It ends with the app. Only the equalizer you turned on remains |
+| Windows | The hearing test played through the equalizer | The equalizer stays out of the test |
+| Windows | The microphone and the gain search kept running in another tab | They stop when you leave the tab |
+| Windows | Changing an automatic rule in use had no effect | It applies at once |
+| Windows | The diagnostics result could be lost. The header showed **Connecting…** for any command | Fixed |
+| Windows | The **Restore** question appeared off screen | The screen scrolls to it |
+| Android | **Connect** in the widget could do nothing on recent system versions | It opens the app and connects |
+| Android | Refusing the microphone left room-based gain stuck on **Listening** | The test ends and the gain returns |
+| Android | The app closed and reopened the channel to the earbuds on start | It uses the channel that is already open |
+| Web | Features that the apps already had were missing | See the table above |
 
 ## Confirmed on the earbuds
 
@@ -94,6 +135,7 @@ The maintainer used these on one unit in earlier versions:
 - Gain per side. Which physical side changes still needs a listening check.
 - Widget, notification, quick tile, tray, and shortcuts.
 - Disconnecting from the app and full diagnostics.
+- The new web features.
 
 ## Experimental
 

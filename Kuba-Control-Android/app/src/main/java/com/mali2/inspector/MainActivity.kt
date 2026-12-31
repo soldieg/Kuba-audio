@@ -48,10 +48,14 @@ import kotlin.math.abs
 class MainActivity : Activity() {
     companion object {
         internal val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        /** Opens the screen and connects, from the widget and the notification. */
+        const val ACTION_LINK = "com.mali2.inspector.LINK"
         private const val REQUEST_CONNECT = 71
         private const val REQUEST_CONNECTION_NOTICE = 72
         private const val REQUEST_SAVE = 73
         private const val EVENT_LIMIT = 420
+        /** GitHub refuses addresses longer than about 8 KB. */
+        private const val ISSUE_LIMIT = 6500
         private const val PAGE = "file:///android_asset/cuba_v4/index.html"
         private const val ACTION_BATTERY_LEVEL = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
@@ -123,6 +127,7 @@ class MainActivity : Activity() {
     private var operation: Operation? = null
     private val busy get() = operation != null
     private var landscape = false
+    private var linkAsked = false
     private val retrySync = Runnable { syncConnectedDevice() }
     private val refreshBattery = Runnable {
         updateConnection()
@@ -180,6 +185,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         title = "Kuba Audio"
         pendingReport = state?.getString("pendingReport")
+        linkAsked = state == null && intent.action == ACTION_LINK
         mediaCard = MediaCard(audio, main) { payload -> evaluate("kubaMedia", payload) }
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
@@ -192,6 +198,18 @@ class MainActivity : Activity() {
         showControls()
         record("APP", "INICIADO", "Android " + Build.VERSION.RELEASE + "; SDK: " + Build.VERSION.SDK_INT)
         ensureConnectPermission()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        linkAsked = intent.action == ACTION_LINK
+    }
+
+    /** Runs once the page is ready and the screen is in front. */
+    private fun connectIfAsked() {
+        if (!linkAsked || !foreground || !pageReady) return
+        linkAsked = false
+        if (connectedDevice() == null) connectPressed()
     }
 
     // The bundled controls need JS to call KubaNative. CSP and the client restrict resources to APK assets.
@@ -227,6 +245,7 @@ class MainActivity : Activity() {
                 evaluate("kubaRemember", cacheEnabled.toString())
                 showEqualizer()
                 showPanelOptions()
+                connectIfAsked()
             }
         }
         val content = FrameLayout(this)
@@ -372,9 +391,11 @@ class MainActivity : Activity() {
 
     /** Opens a filled-in issue in the browser. The user reviews it there and decides whether to submit. */
     private fun openIssue(value: JSONObject) {
+        var body = value.getString("body")
+        while (Uri.encode(body).length > ISSUE_LIMIT) body = body.dropLast(100)
         val link = Uri.parse("https://github.com/soldieg/Kuba-audio/issues/new").buildUpon()
             .appendQueryParameter("title", value.getString("title").take(120))
-            .appendQueryParameter("body", value.getString("body").take(5000)).build()
+            .appendQueryParameter("body", body).build()
         try {
             startActivity(Intent(Intent.ACTION_VIEW, link))
         } catch (missing: ActivityNotFoundException) {
@@ -490,12 +511,15 @@ class MainActivity : Activity() {
         main.removeCallbacks(retrySync)
         target?.let { batteryLevels.remove(it) }
         operation = null
-        DeviceLink.drop()
-        DeviceLink.forget()
+        // On start the channel may already be open and the mode already known.
+        if (target != null || next == null) {
+            DeviceLink.drop()
+            DeviceLink.forget()
+        }
         if (mic.adaptive) mic.clear()
         target = next
         evaluate("kubaFilters", "null")
-        confirmedMode = null
+        confirmedMode = if (next == null) null else DeviceLink.lastMode
         gainBits = null
         syncAttempts = 0
         evaluate("kubaDeviceDetails", JSONObject.quote(""))
@@ -565,14 +589,14 @@ class MainActivity : Activity() {
         evaluate("kubaUpdate", state.toString())
     }
 
-    private fun saveDeviceCache() {
+    private fun saveDeviceCache(gains: IntArray? = gainBits) {
         val address = target?.address ?: return
         if (!cacheEnabled) return
         val editor = prefs.edit()
         if (address != prefs.getString("deviceCache", null)) {
             editor.remove("gainCache").remove("modeCache").putString("deviceCache", address)
         }
-        gainBits?.let { editor.putString("gainCache", JSONArray(it.toList()).toString()) }
+        gains?.let { editor.putString("gainCache", JSONArray(it.toList()).toString()) }
         confirmedMode?.let { editor.putString("modeCache", it.name) }
         editor.apply()
     }
@@ -597,7 +621,8 @@ class MainActivity : Activity() {
             main.post {
                 if (!current) return@post
                 confirmedMode = value
-                saveDeviceCache()
+                // The gains on the earbuds may be temporary, from a test or an automatic profile.
+                saveDeviceCache(gains = null)
                 DeviceLink.confirm(this@MainActivity, value)
             }
         }
@@ -952,6 +977,7 @@ class MainActivity : Activity() {
         super.onResume()
         updateConnection()
         scheduleBatteryRefresh()
+        connectIfAsked()
     }
 
     override fun onStop() {

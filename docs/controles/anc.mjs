@@ -4,6 +4,14 @@ const GAINS = new Map([
   [0x14, 0x3e00e9f9], [0x1f, 0x3f800000], [0x44, 0x3f004dce], [0x57, 0x3f800000],
   [0x58, 0x3e00e9f9], [0x59, 0x3f800000], [0x5a, 0x3f004dce], [0x5b, 0x3f800000],
 ]);
+// Header of the only filter file known so far: 7 sections for ANC and 5 for transparency.
+const FILTER_HEADER = [1, 0, 2, 0, 0, 0, 0, 0, 24, 1, 3, 0, 24, 1, 0xc8, 0];
+const FILTER_SIZE = 496;
+const FILTER_HASH = '3033b93cb5114f51';
+const FIXED_REPLIES = [
+  [0x2e, 'ANC structure', '01'], [0x30, 'Filter block size', 'f0010000'], [0x39, 'Chip', '07'],
+  [0x3e, 'ANC channel', '01'], [0x43, 'Filter limit', '0a'],
+];
 const PAIRS = { anc: [0x14, 0x58], trans: [0x44, 0x5a] };
 
 export class AncError extends Error {
@@ -58,8 +66,35 @@ function asFloat(bits) {
 
 export function gainDb(bits) {
   const linear = asFloat(bits);
-  return linear > 0 ? Math.round(2000 * Math.log10(linear)) / 100 : null;
+  return linear > 0 ? Math.round(2e6 * Math.log10(linear)) / 1e5 : null;
 }
+
+/** Response in dB of the ANC and transparency filters, in 501 points from 1e-6 to 0.5 of the sample rate. */
+export function decodeFilters(raw) {
+  if (raw.length !== FILTER_SIZE || FILTER_HEADER.some((byte, i) => raw[i] !== byte)) throw new AncError('filters');
+  const data = view(raw);
+  let offset = FILTER_HEADER.length;
+  return [7, 5].map(count => {
+    const sections = Array.from({ length: count }, () => {
+      const k = Array.from({ length: 5 }, () => {
+        const value = data.getFloat64(offset, true);
+        offset += 8;
+        return value;
+      });
+      if (!k.every(Number.isFinite) || Math.abs(k[4]) >= 1 || Math.abs(k[3]) >= 1 + k[4]) throw new AncError('filters');
+      return k;
+    });
+    return Array.from({ length: 501 }, (_, sample) => {
+      const w = 2 * Math.PI * 1e-6 * 500000 ** (sample / 500);
+      const power = (b, c, d) => (b + c * Math.cos(w) + d * Math.cos(2 * w)) ** 2 + (c * Math.sin(w) + d * Math.sin(2 * w)) ** 2;
+      const value = sections.reduce((sum, k) => sum + 10 * Math.log10(power(k[0], k[1], k[2]) / power(1, k[3], k[4])), 0);
+      if (!Number.isFinite(value) || Math.abs(value) >= 200) throw new AncError('filters');
+      return value;
+    });
+  });
+}
+
+const hex = bytes => [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
 export class AncSession {
   static async open(port, onDisconnect) {
@@ -220,13 +255,18 @@ export class AncSession {
     return this.readGains([...PAIRS.anc, ...PAIRS.trans]);
   }
 
+  /** Each value is one gain for both sides or a [left, right] pair, in dB. */
   async applyGains(values) {
     const target = new Map();
-    for (const [kind, value] of Object.entries(values)) {
-      if (!Object.hasOwn(PAIRS, kind) || !Number.isFinite(value) || value < -30 || value > (kind === 'anc' ? 3 : 0)) {
+    for (const [kind, gain] of Object.entries(values)) {
+      const sides = Array.isArray(gain) ? gain : [gain, gain];
+      const max = kind === 'anc' ? 3 : 0;
+      if (!Object.hasOwn(PAIRS, kind) || sides.length !== 2 ||
+        !sides.every(value => Number.isFinite(value) && value >= -30 && value <= max)) {
         throw new AncError('gain');
       }
-      for (const id of PAIRS[kind]) {
+      for (const [side, id] of PAIRS[kind].entries()) {
+        const value = sides[side];
         target.set(id, value === (kind === 'anc' ? -18 : -6) ? GAINS.get(id) : floatBits(10 ** (value / 20)));
       }
     }
@@ -235,6 +275,83 @@ export class AncSession {
 
   restoreGains() {
     return this.#writeVerified(GAINS);
+  }
+
+  /** Reads the filter file. Nothing is written to the earbuds. */
+  async readFilterFile() {
+    if (!this.identity) throw new AncError('profile');
+    const words = (...values) => {
+      const bytes = new Uint8Array(4 * values.length);
+      values.forEach((value, i) => view(bytes).setUint32(4 * i, value, true));
+      return bytes;
+    };
+    await this.#query(0x3f, new TextEncoder().encode('123456'));
+    const size = await this.#query(0x34, words(0));
+    if (size.length !== 5 || view(size).getUint32(1, true) !== FILTER_SIZE) throw new AncError('filters');
+    const raw = new Uint8Array(FILTER_SIZE);
+    for (let offset = 0; offset < FILTER_SIZE; offset += 200) {
+      const count = Math.min(200, FILTER_SIZE - offset);
+      const part = await this.#query(0x35, words(offset, count));
+      if (part.length !== count + 1) throw new AncError('filters');
+      raw.set(part.subarray(1), offset);
+    }
+    return raw;
+  }
+
+  async readFilters() {
+    return decodeFilters(await this.readFilterFile());
+  }
+
+  /** Same checks as the native apps. [mode] is put back at the end. Without it, the mode test is skipped. */
+  async diagnose(mode, gainNames) {
+    const lines = [`[ok] ANC protocol: ${this.identity.protocol}`];
+    const check = async (name, action) => {
+      try {
+        const [ok, note] = await action();
+        lines.push(`${ok === null ? '[i]' : ok ? '[ok]' : '[≠]'} ${name}: ${note}`);
+      } catch (error) {
+        if (this.#closing) throw error;
+        lines.push(`[x] ${name}: ${error.code ?? 'reply'} ${error.detail ?? ''}`.trimEnd());
+      }
+    };
+    await check('Reply time', async () => {
+      const start = performance.now();
+      for (let i = 0; i < 5; i++) await this.#query(0x04);
+      return [null, `${Math.round((performance.now() - start) / 5)} ms`];
+    });
+    for (const [command, name, expected] of FIXED_REPLIES) {
+      await check(name, async () => {
+        const reply = hex((await this.#query(command)).subarray(1));
+        return [reply === expected, `0x${command.toString(16).toUpperCase()} = ${reply.toUpperCase()}`];
+      });
+    }
+    await check('All gains block', async () => {
+      const size = (await this.#query(0x2c)).length - 1;
+      return [size === 235 || size === 236, `${size} bytes`];
+    });
+    for (const [i, id] of [...GAINS.keys()].entries()) {
+      await check(gainNames[i], async () => [true, `${gainDb(await this.#readGain(id))?.toFixed(5) ?? '-'} dB`]);
+    }
+    await check('Gain write', async () => {
+      await this.#writeGain(0x14, await this.#readGain(0x14));
+      return [true, 'same value confirmed'];
+    });
+    await check('ANC filters', async () => {
+      const raw = await this.readFilterFile();
+      const hash = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', raw))).slice(0, 16);
+      decodeFilters(raw);
+      return [hash === FILTER_HASH, hash];
+    });
+    if (mode) await check('Modes', async () => {
+      try {
+        for (const item of Object.keys(MODES)) await this.setMode(item);
+      } finally {
+        await this.setMode(mode);
+      }
+      return [true, '3 confirmed'];
+    });
+    else lines.push('[i] Modes: skipped, choose a mode on the page first');
+    return lines.join('\n');
   }
 
   async #writeGain(id, bits) {

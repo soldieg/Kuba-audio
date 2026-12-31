@@ -92,6 +92,9 @@ impl Test {
         // SND_ASYNC | SND_NODEFAULT | SND_MEMORY | SND_LOOP
         unsafe { PlaySoundW(self.playing.as_ptr(), 0, 0x000F) };
     }
+    pub fn running(&self) -> bool {
+        self.step.is_some()
+    }
     pub fn stop(&mut self) {
         self.silence();
         self.step = None;

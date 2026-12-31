@@ -237,6 +237,13 @@ impl Recorder {
             self.shared = Default::default();
         }
     }
+    /// Closes the microphone when its controls are no longer on the screen.
+    pub fn leave(&mut self) {
+        self.cancel_auto();
+        if self.stream.is_some() {
+            self.stop();
+        }
+    }
     pub fn show(&mut self, ui: &mut egui::Ui, view: &View) -> Option<Mode> {
         if self.adaptive {
             ui.ctx()

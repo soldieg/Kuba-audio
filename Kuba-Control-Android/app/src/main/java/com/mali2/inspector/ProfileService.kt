@@ -32,7 +32,6 @@ class ProfileService : Service() {
         const val ACTION_EQ = "com.mali2.inspector.EQ"
         const val ACTION_MODE = "com.mali2.inspector.MODE"
         const val ACTION_ROOM = "com.mali2.inspector.ROOM"
-        const val ACTION_LINK = "com.mali2.inspector.LINK"
         const val EXTRA_VALUE = "value"
         private const val ACTION_CONNECTED = "com.mali2.inspector.CONNECTED"
         private const val LEAVE_MS = 20_000L
@@ -150,9 +149,6 @@ class ProfileService : Service() {
             }
             ACTION_MODE -> AncIdentity.Mode.entries.getOrNull(value)?.let(::useMode)
             ACTION_ROOM -> useRoom(value)
-            ACTION_LINK -> DeviceLink.paired(this).firstOrNull()?.let { device ->
-                DeviceLink.setAudio(this, device, true) { }
-            }
             ACTION_CONNECTED -> {
                 forgetRule()
                 // An open screen reads the earbuds by itself and may already have fresh values.
@@ -217,12 +213,12 @@ class ProfileService : Service() {
         }
     }
 
-    private fun <T> job(action: (AncIdentity.Session) -> T, done: (T) -> Unit) {
+    private fun <T> job(action: (AncIdentity.Session) -> T, failed: () -> Unit = {}, done: (T) -> Unit) {
         val device = DeviceLink.device(this) ?: return
         jobs++
         DeviceLink.run(device, action) { result ->
             jobs--
-            result.onSuccess(done)
+            result.onSuccess(done).onFailure { failed() }
             if (running === this) refresh()
         }
     }
@@ -301,7 +297,7 @@ class ProfileService : Service() {
                 val gains = session.setSides(profile.anc, profile.trans)
                 profile.mode?.let(session::setMode)
                 old to gains
-            }) { (old, gains) ->
+            }, failed = { if (ruleKey == key) ruleKey = "" }) { (old, gains) ->
                 if (before == null) before = SavedProfiles.Pinned(mode, old)
                 DeviceLink.confirm(this, profile.mode, gains)
             }

@@ -407,6 +407,9 @@ impl Controls {
     pub fn preview_audio(&mut self) {
         self.audio = Some(crate::levels::Panel::preview());
     }
+    pub fn set_report(&mut self, report: String) {
+        self.report = Some(report);
+    }
     pub fn scroll_to(&mut self, offset: f32) {
         self.initial_scroll = Some(offset);
     }
@@ -492,6 +495,7 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
         state.sides = Default::default();
     }
     let available = view.connected && !view.busy;
+    let asked = (state.confirm.is_some(), state.validation.clone());
     ui.set_width(ui.max_rect().width());
     ui.separator();
     ui.horizontal_wrapped(|ui| {
@@ -552,6 +556,10 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
             }
         }
     });
+    if state.tab != Tab::Anc {
+        state.recorder.leave();
+        state.finder.leave();
+    }
     match state.tab {
         Tab::Anc => {
             gain_tab(ui, view, state, action, 0);
@@ -573,12 +581,19 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
             }
         }
     }
+    if matches!(action, Action::None) {
+        if let Some(command) = state.finder.give_back(view) {
+            *action = Action::Send(command);
+        }
+    }
     ui.separator();
     media(ui, view, state, action);
     ui.separator();
     experimental(ui, view, state, action);
+    // The question and the warnings are below the buttons that cause them, so bring them into view.
+    let asked = asked != (state.confirm.is_some(), state.validation.clone());
     if let Some(command) = state.confirm {
-        ui.horizontal_wrapped(|ui| {
+        let question = ui.horizontal_wrapped(|ui| {
             ui.label(if matches!(command, Command::RestoreAll) {
                 locale::strings().restore_all_ask
             } else {
@@ -595,9 +610,15 @@ fn controls(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action)
                 state.confirm = None;
             }
         });
+        if asked {
+            question.response.scroll_to_me(Some(egui::Align::Center));
+        }
     }
     if !state.validation.is_empty() {
-        ui.colored_label(ACCENT, &state.validation);
+        let warning = ui.colored_label(ACCENT, &state.validation);
+        if asked {
+            warning.scroll_to_me(Some(egui::Align::Center));
+        }
     }
     if !view.message.is_empty() {
         ui.colored_label(ACCENT, &view.message);
@@ -610,9 +631,13 @@ fn gain_tab(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action,
     ui.add_enabled_ui(available, |ui| {
         let label = [locale::strings().gain_anc, locale::strings().gain_trans][i];
         ui.horizontal_wrapped(|ui| {
-            ui.add_sized(
-                [152., 34.],
-                egui::Label::new(label).wrap_mode(egui::TextWrapMode::Extend),
+            ui.allocate_ui_with_layout(
+                vec2(152., 34.),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_size(vec2(152., 34.));
+                    ui.add(egui::Label::new(label).wrap_mode(egui::TextWrapMode::Extend));
+                },
             );
             let current = view.gains[i].map(gain_text);
             let max = if i == 0 { 3.0 } else { 0.0 };
@@ -728,10 +753,13 @@ fn gain_tab(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action,
             }
         });
     });
-    ui.small(t(
-        "Aceita até 5 casas decimais. Confirme no ouvido qual lado muda.",
-        "Up to 5 decimal places. Confirm by ear which side changes.",
-    ));
+    crate::studio::note(
+        ui,
+        t(
+            "Aceita até 5 casas decimais. Confirme no ouvido qual lado muda.",
+            "Up to 5 decimal places. Confirm by ear which side changes.",
+        ),
+    );
 }
 
 fn microphone(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
@@ -860,9 +888,6 @@ fn media(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
 }
 
 fn experimental(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Action) {
-    if let Some(report) = &view.report {
-        state.report = Some(report.clone());
-    }
     let open = egui::Button::new("Experimental")
         .fill(CONNECT_BG)
         .stroke(egui::Stroke::new(
@@ -879,7 +904,7 @@ fn experimental(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Act
     let available = view.connected && !view.busy;
     state.studio.tray_options(ui);
     crate::studio::title(ui, locale::strings().diagnostic);
-    ui.label(t(
+    crate::studio::note(ui, t(
         "Confere conexão, ganhos, filtros e modos, e compara com a unidade de referência. Troca de modo durante o teste.",
         "Checks connection, gains, filters and modes, and compares them with the reference unit. It switches modes during the test.",
     ));
@@ -947,12 +972,15 @@ fn experimental(ui: &mut Ui, view: &View, state: &mut Controls, action: &mut Act
             ));
         }
     });
-    ui.small(t(
-        "Abre o GitHub já preenchido. Nada é enviado antes de você revisar e confirmar lá.",
-        "Opens GitHub already filled in. Nothing is sent before you review and confirm there.",
-    ));
+    crate::studio::note(
+        ui,
+        t(
+            "Abre o GitHub já preenchido. Nada é enviado antes de você revisar e confirmar lá.",
+            "Opens GitHub already filled in. Nothing is sent before you review and confirm there.",
+        ),
+    );
     crate::studio::title(ui, t("Vozes do fone", "Earbud voices"));
-    ui.label(t(
+    crate::studio::note(ui, t(
         "Trocar o modo pelo app ou pela bandeja não toca voz. A voz do toque no fone e o volume dela ficam gravados no firmware, e o Mali 2 atual não aceita mudar isso pelo computador.",
         "Switching modes in the app or tray plays no voice. The voice for touches on the earbuds and its volume are stored in the firmware, and the current Mali 2 does not accept changes from the computer.",
     ));
@@ -1053,7 +1081,7 @@ pub fn show(
                     if view.connected { INK } else { MUTED },
                 );
                 let button = rr(layout.connect_button);
-                let button_label = if view.busy {
+                let button_label = if view.connecting {
                     locale::strings().connecting
                 } else if view.connected {
                     locale::strings().connected
@@ -1232,6 +1260,37 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_else(|| panic!("texto ausente: {name}"))
+    }
+
+    #[test]
+    fn microphone_and_sweep_stop_outside_their_tab() {
+        let ctx = egui::Context::default();
+        configure_fonts(&ctx);
+        let mut state = Controls {
+            tab: Tab::Profiles,
+            ..Default::default()
+        };
+        state.recorder.adaptive = true;
+        control_frame(&ctx, &View::default(), &mut state, 460., vec![]);
+        assert!(!state.recorder.adaptive);
+    }
+
+    #[test]
+    fn only_a_connection_shows_as_connecting() {
+        let ctx = egui::Context::default();
+        configure_fonts(&ctx);
+        let art = Art::new(&ctx);
+        let mut view = View {
+            connected: true,
+            busy: true,
+            ..View::default()
+        };
+        let (output, _) = frame(&ctx, &art, &view, 1248., 800., vec![]);
+        control_label(&output, locale::strings().connected);
+        view.connected = false;
+        view.connecting = true;
+        let (output, _) = frame(&ctx, &art, &view, 1248., 800., vec![]);
+        control_label(&output, locale::strings().connecting);
     }
 
     #[test]

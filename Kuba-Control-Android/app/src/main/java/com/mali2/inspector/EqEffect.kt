@@ -15,20 +15,22 @@ internal class EqEffect {
     }
 
     private var effect: DynamicsProcessing? = null
-    private var size = 0
+    private var applied: MusicEq.Curve? = null
 
     fun apply(curve: MusicEq.Curve) {
         val current = effect
-        if (current != null && size == curve.size) {
+        if (current != null && applied == curve) return
+        if (current != null && applied?.size == curve.size) {
             for (ear in 0..1) {
                 current.setInputGainbyChannel(ear, MusicEq.inputGain(curve, ear))
                 current.setPreEqByChannelIndex(ear, bands(curve, ear))
             }
+            applied = curve
             return
         }
         release()
         effect = DynamicsProcessing(0, 0, config(curve))
-        size = curve.size
+        applied = curve
     }
 
     fun enable(on: Boolean) {
@@ -40,6 +42,7 @@ internal class EqEffect {
     fun release() {
         effect?.release()
         effect = null
+        applied = null
     }
 
     private fun bands(curve: MusicEq.Curve, ear: Int): DynamicsProcessing.Eq {

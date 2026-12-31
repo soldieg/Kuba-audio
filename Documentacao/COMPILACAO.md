@@ -36,7 +36,7 @@ node --test tests/*.test.mjs
 python -m http.server 8000 --directory docs
 ```
 
-Abra `http://localhost:8000/controles/` no Chrome. O painel usa o contexto seguro de localhost ou HTTPS. Emparelhe o fone no sistema e selecione sua porta SPP. A validação automatizada usa um transporte simulado. Repita com o fone físico em cada plataforma e confirme separadamente a aplicação dos ganhos.
+Abra `http://localhost:8000/controles/` no Chrome. O painel usa o contexto seguro de localhost ou HTTPS. Emparelhe o fone no sistema e selecione sua porta SPP. A validação automatizada usa um transporte simulado. `node tests/web-browser.cjs` exercita a página inteira com um fone simulado e exige `playwright-core` e o Chrome. Repita com o fone físico em cada plataforma e confirme separadamente a aplicação dos ganhos.
 
 ## Teste com o fone
 

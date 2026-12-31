@@ -325,6 +325,7 @@
     });
     showSides();
     showFinder();
+    payOwed();
   }
   window.showGainBank = showGains;
   window.keepGains = () => {
@@ -399,8 +400,26 @@
   const finderActions = row(finder);
   let found = null,
     finderHome = null,
-    finderTimer = null;
+    finderTimer = null,
+    owed = null;
   const sendTemporary = (v) => dispatch('apply', { anc: v, temp: true });
+  // Gain on the earbuds before a test, one value when both sides are equal.
+  const ancNow = () => {
+    const [l, r] = state.sides?.anc ?? [];
+    return l === undefined ? null : l === r ? l : [l, r];
+  };
+  // Puts the gain back at once, or as soon as the earbuds and the screen are free.
+  function giveBack(v) {
+    owed = v;
+    payOwed();
+  }
+  function payOwed() {
+    if (!state.connected) owed = null;
+    if (owed === null || !usable() || document.hidden) return;
+    const v = owed;
+    owed = null;
+    sendTemporary(v);
+  }
   function sweepStep() {
     const [from, to, by] = sweep.map((f) => f.valueAsNumber);
     if (!usable()) return;
@@ -414,7 +433,7 @@
     clearInterval(finderTimer);
     finderTimer = null;
     if (!keep) {
-      if (finderHome !== null) sendTemporary(finderHome);
+      if (finderHome !== null) giveBack(finderHome);
       found = finderHome = null;
     }
     showFinder();
@@ -424,7 +443,7 @@
     const [from, to, by] = sweep.map((f) => f.valueAsNumber);
     if (!number(from, -30, 3) || !number(to, -30, 3) || from === to || !(by > 0)) return message(t.gain);
     if (!window.keepGains()) return;
-    finderHome = state.gains.anc;
+    finderHome ??= ancNow();
     found = null;
     finderTimer = setInterval(sweepStep, 1800);
     sweepStep();
@@ -432,6 +451,7 @@
   finderGo.id = 'finderGo';
   const nudge = (way) => {
     if (found === null || !usable()) return;
+    if (!(sweep[2].valueAsNumber > 0)) return message(t.gain);
     found = Math.max(-30, Math.min(3, Number((found + way * sweep[2].valueAsNumber).toFixed(5))));
     sendTemporary(found);
     showFinder();
@@ -446,7 +466,8 @@
   const finderCancel = btn(finderActions, tx('Cancelar', 'Cancel'), () => endSweep(false));
   function showFinder() {
     const running = Boolean(finderTimer);
-    if (!state.connected && running) return endSweep(false);
+    if (!state.connected && (running || found !== null)) return endSweep(false);
+    for (const f of sweep) f.disabled = running;
     finderGo.textContent = running ? tx('Parar aqui', 'Stop here') : tx('Começar', 'Start');
     finderGo.classList.toggle('gold', running);
     finderGo.disabled = !running && !usable();
@@ -736,9 +757,15 @@
     if (undo.length > 100) undo.shift();
     redo.length = 0;
   }
-  function replace(c) {
+  // A slider sends many values. [sliding] keeps them in one undo step until it is released.
+  let sliding = false;
+  const release = () => {
+    sliding = false;
+  };
+  function replace(c, slide = false) {
     if (!good(c) || same(c, data.curve)) return;
-    mark();
+    if (!slide || !sliding) mark();
+    sliding = slide;
     data.curve = copyCurve(c);
     save();
     draw();
@@ -750,7 +777,7 @@
     if (ear !== 'l') c.r = change(c.r).map(twoPlaces);
     return c;
   }
-  const setBand = (v) => replace(edit((b) => b.map((x, i) => (i === band ? v : x))));
+  const setBand = (v, slide) => replace(edit((b) => b.map((x, i) => (i === band ? v : x))), slide);
   const addToBand = (by) => replace(edit((b) => b.map((x, i) => (i === band ? x + by : x))));
   function move(from, to) {
     if (!from.length) return;
@@ -834,7 +861,8 @@
   slider.id = 'eqSlider';
   Object.assign(slider, { type: 'range', min: -12, max: 12, step: 0.1 });
   slider.setAttribute('aria-label', 'dB');
-  slider.oninput = () => setBand(slider.valueAsNumber);
+  slider.oninput = () => setBand(slider.valueAsNumber, true);
+  slider.onchange = release;
   const wideRow = make('div', controlsBox, null, 'mixRow');
   choice(
     wideRow,
@@ -872,13 +900,14 @@
   factory.id = 'eqFactory';
 
   const balanceRow = make('div', eq, null, 'stepRow balance');
-  const setBalance = (v) => replace({ ...copyCurve(data.curve), bal: twoPlaces(v) });
+  const setBalance = (v, slide) => replace({ ...copyCurve(data.curve), bal: twoPlaces(v) }, slide);
   make('span', balanceRow, tx('Balanço', 'Balance'));
   stepper(balanceRow, tx('E', 'L'), tx('Mais para a esquerda', 'More to the left'), () => setBalance(data.curve.bal - 0.5));
   const balance = make('input', balanceRow);
   Object.assign(balance, { id: 'eqBalance', type: 'range', min: -12, max: 12, step: 0.5 });
   balance.setAttribute('aria-label', tx('Balanço', 'Balance'));
-  balance.oninput = () => setBalance(balance.valueAsNumber);
+  balance.oninput = () => setBalance(balance.valueAsNumber, true);
+  balance.onchange = release;
   stepper(balanceRow, tx('D', 'R'), tx('Mais para a direita', 'More to the right'), () => setBalance(data.curve.bal + 0.5));
   const balanceInfo = make('output', balanceRow);
 
@@ -1267,12 +1296,13 @@
     reading = label(mic, '');
   window.kubaMic = (d) => {
     if (d.state === 'level') return followRoom(d.rms);
-    if (roomHome !== null && d.state === 'error') endRoom();
+    if (d.state === 'error' || d.state === 'denied') endRoom(false);
     last = d;
-    auto.disabled = record.disabled = d.state === 'recording' || d.state === 'ambient';
+    const taken = d.state === 'recording' || d.state === 'ambient';
+    auto.disabled = record.disabled = taken || roomHome !== null;
     play.disabled = ref.disabled = d.state !== 'ready';
     clear.disabled = d.state === 'idle';
-    clear.textContent = record.disabled ? tx('Cancelar', 'Cancel') : tx('Apagar', 'Discard');
+    clear.textContent = taken ? tx('Cancelar', 'Cancel') : tx('Apagar', 'Discard');
     meter.hidden = !d.bands;
     if (!d.bands) {
       reading.textContent =
@@ -1337,25 +1367,27 @@
   const roomGo = btn(row(mic), '', () => {
     if (roomHome !== null) return endRoom();
     if (![quietGain, loudGain].every((f) => number(f.valueAsNumber, -30, 3))) return message(t.gain);
-    if (!usable() || state.gains.anc === null || !window.keepGains()) return;
-    roomHome = roomGain = state.gains.anc;
+    if (!usable() || ancNow() === null || !window.keepGains()) return;
+    roomHome = ancNow();
+    roomGain = state.gains.anc;
     roomLevel = null;
     dispatch('mic-level');
     showRoom();
   });
   roomGo.id = 'roomGo';
   const roomInfoLine = label(mic, '');
-  function endRoom() {
+  function endRoom(listening = true) {
     if (roomHome === null) return;
     const back = roomHome;
     roomHome = null;
-    dispatch('mic-clear');
-    if (state.connected) sendTemporary(back);
+    if (listening) dispatch('mic-clear');
+    giveBack(back);
     showRoom();
   }
   function showRoom() {
     roomGo.textContent = roomHome === null ? tx('Ajustar pelo ambiente', 'Follow the room') : tx('Parar', 'Stop');
     roomGo.classList.toggle('gold', roomHome !== null);
+    auto.disabled = record.disabled = roomHome !== null || last?.state === 'recording' || last?.state === 'ambient';
     if (roomHome === null) roomInfoLine.textContent = '';
     else if (roomLevel === null) roomInfoLine.textContent = tx('Ouvindo…', 'Listening…');
     else roomInfoLine.textContent = tx('Ambiente ', 'Room ') + roomLevel.toFixed(0) + ' dBFS. ANC ' + db(roomGain) + ' dB';
@@ -1377,10 +1409,9 @@
   showRoom();
   window.kubaMic({ state: 'idle' });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+    if (!document.hidden) return payOwed();
     if (finderTimer) endSweep(true);
-    roomHome = null;
-    showRoom();
+    endRoom(false);
   });
 
   const fullCheck = el('fullCheck');

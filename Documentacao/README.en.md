@@ -16,7 +16,7 @@ The manufacturer's documentation describes the retail product. Bench captures an
 8. **Open work.** The manufacturer's published curve measures acoustic response. ANC coefficients describe noise cancellation. Access to the internal music EQ, separate battery levels, and software controls for wind reduction and multipoint remains unverified. Exploratory operations outside the shipped controls caused temporary audio changes on the test unit.
 
 9. **Files and parameters.** In December 2026, reads revealed a 496-byte filter bank and a 236-byte file of gains and options. Parameters `0x00` to `0xFF` were queried. The earbuds answered for gains and microphone calibration, and refused the rest. Names come from the chip's public SDK and do not prove what the manufacturer compiled.
-10. **Channel limits.** There is no known command for voice prompts, the internal equalizer, Game Mode, or touch mode order. The earbuds do not report mode changes made by touch. The beta equalizer runs on the computer or phone.
+10. **Channel limits.** There is no known command for voice prompts, the internal equalizer, Game Mode, or touch mode order. The earbuds do not report mode changes made by touch. The app equalizer runs on the computer or phone.
 
 The full list is in [Known earbud functions, in Portuguese](FUNCOES-DO-FONE.md).
 
@@ -32,7 +32,7 @@ The full list is in [Known earbud functions, in Portuguese](FUNCOES-DO-FONE.md).
 | Overall battery | OS reading when available and attributable | Windows and Android |
 | Media and system volume | OS media APIs | Windows and Android |
 | Game Mode | Physical gesture documented. App control and latency difference unverified. | Research |
-| Music EQ | No confirmed access to internal bands or presets | No known command. The beta equalizes on the computer or phone |
+| Music EQ | No confirmed access to internal bands or presets | No known command. The app equalizes on the computer or phone |
 | Per-earbud and case battery, active mode, custom gestures, wind reduction, and multipoint | No validated read or control. Physical gestures and multipoint are described by the manufacturer. | Research |
 | Retail firmware version | ANC protocol and chip family are known. The firmware version is unconfirmed. | Unknown |
 

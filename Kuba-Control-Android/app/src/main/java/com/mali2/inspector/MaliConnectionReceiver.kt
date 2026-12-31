@@ -26,6 +26,8 @@ class MaliConnectionReceiver : BroadcastReceiver() {
             intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
         } ?: return
         if (!MainActivity.isMali2(device)) return
+        // The open screen reads the earbuds by itself. Otherwise the values of the last connection are no longer known.
+        if (!MainActivity.visible) DeviceLink.forget()
         ProfileService.onConnected(context, device.address)
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

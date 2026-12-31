@@ -165,10 +165,17 @@ fn path(name: &str) -> PathBuf {
 impl Library {
     fn load() -> Self {
         let read = |name| fs::read(path(name)).ok();
-        read("studio-v2.json")
+        let current = read("studio-v2.json");
+        let damaged = current.is_some();
+        current
             .and_then(|raw| serde_json::from_slice::<Self>(&raw).ok())
             .filter(Self::check)
             .or_else(|| {
+                if damaged {
+                    // The next change writes a new file, so keep the unreadable one.
+                    let copy = path("studio-v2.danificado.json");
+                    let _ = fs::copy(path("studio-v2.json"), copy);
+                }
                 read("studio-v1.json")
                     .and_then(|raw| serde_json::from_slice::<FirstLibrary>(&raw).ok())
                     .map(Self::from)
@@ -254,7 +261,7 @@ enum Ear {
 }
 /// Rule in use and what must come back when the sound stops.
 struct Active {
-    app: String,
+    rule: Rule,
     before: Option<(Option<Mode>, Sides)>,
     curve: Option<Curve>,
     silent_since: Option<Instant>,
@@ -267,7 +274,10 @@ pub struct Studio {
     band: usize,
     step: f64,
     unlocked: bool,
-    drag: Option<usize>,
+    /// Window and band of the point being dragged.
+    drag: Option<(egui::ViewportId, usize)>,
+    /// Window whose slider is being dragged. The whole drag is one undo step, saved at the end.
+    sliding: Option<egui::ViewportId>,
     undo: Vec<(String, Curve)>,
     redo: Vec<(String, Curve)>,
     name: String,
@@ -295,6 +305,7 @@ impl Default for Studio {
             step: 0.5,
             unlocked: false,
             drag: None,
+            sliding: None,
             undo: vec![],
             redo: vec![],
             name: String::new(),
@@ -334,7 +345,11 @@ fn stepper(ui: &mut egui::Ui, label: &str, hint: &str) -> bool {
     ui.data_mut(|d| d.insert_temp(r.id, now));
     true
 }
-fn note(ui: &mut egui::Ui, text: &str) {
+/// True from the press to the release, including the frame of the release.
+fn pointer_busy(ui: &egui::Ui) -> bool {
+    ui.input(|i| i.pointer.any_down() || i.pointer.any_released())
+}
+pub fn note(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).color(DIM).size(13.));
 }
 pub fn title(ui: &mut egui::Ui, text: &str) {
@@ -384,6 +399,24 @@ impl Studio {
         if curve.valid() && self.lib.curve != curve {
             self.mark();
             self.lib.curve = curve;
+            self.save();
+        }
+    }
+    /// Same as [`Self::set`] for a slider in motion.
+    fn slide(&mut self, ui: &egui::Ui, curve: Curve) {
+        if !pointer_busy(ui) {
+            return self.set(curve);
+        }
+        if curve.valid() && self.lib.curve != curve {
+            if self.sliding.is_none() {
+                self.mark();
+                self.sliding = Some(ui.ctx().viewport_id());
+            }
+            self.lib.curve = curve;
+        }
+    }
+    fn settle(&mut self) {
+        if self.sliding.take().is_some() | self.drag.take().is_some() {
             self.save();
         }
     }
@@ -476,8 +509,11 @@ impl Studio {
     /// Sends the curve in use to Equalizer APO, at most about seven times a second while dragging.
     pub fn sync(&mut self, ctx: &egui::Context) {
         let ruled = self.active.as_ref().and_then(|a| a.curve.clone());
-        let wanted = ruled.or_else(|| self.lib.eq_on.then(|| self.lib.curve.clone()));
-        if self.sent.as_ref() == Some(&wanted) || (self.sent.is_none() && wanted.is_none()) {
+        let wanted = ruled
+            .or_else(|| self.own_curve())
+            // The test tones must reach the ear without any EQ.
+            .filter(|_| !self.hearing.running());
+        if self.sent.as_ref() == Some(&wanted) {
             return;
         }
         let pause = Duration::from_millis(150);
@@ -494,8 +530,24 @@ impl Studio {
             Err(error) => {
                 self.error = format!("Equalizer APO: {error}");
                 self.lib.eq_on = false;
-                self.sent = None;
+                // Do not repeat the same refused write on every frame.
+                self.sent = Some(wanted);
             }
+        }
+    }
+    fn own_curve(&self) -> Option<Curve> {
+        self.lib.eq_on.then(|| self.lib.curve.clone())
+    }
+    /// Leaves only the user's own EQ working after the app closes. A rule ends with the app.
+    pub fn finish(&mut self) {
+        self.leave_editor();
+        self.active = None;
+        let own = self.own_curve();
+        if self.sent.as_ref() == Some(&own) {
+            return;
+        }
+        if let Some(folder) = self.find_output(true) {
+            let _ = eq::write(folder, own.as_ref());
         }
     }
 
@@ -528,6 +580,7 @@ impl Studio {
     }
 
     fn graph(&mut self, ui: &mut egui::Ui, height: f32) {
+        let viewport = ui.ctx().viewport_id();
         let (rect, r) = ui.allocate_exact_size(
             vec2(ui.available_width(), height),
             egui::Sense::click_and_drag(),
@@ -623,8 +676,8 @@ impl Studio {
             }
         }
         let Some(pos) = r.interact_pointer_pos() else {
-            if self.drag.take().is_some() {
-                self.save();
+            if self.drag.is_some_and(|(window, _)| window == viewport) {
+                self.settle();
             }
             return;
         };
@@ -636,9 +689,9 @@ impl Studio {
         }
         if self.drag.is_none() {
             self.mark();
-            self.drag = Some(nearest);
+            self.drag = Some((viewport, nearest));
         }
-        let band = self.drag.unwrap_or(nearest);
+        let band = self.drag.map_or(nearest, |(_, band)| band);
         self.band = band;
         let value = (f64::from((mid - pos.y) / unit) - base[band]).clamp(-12., 12.);
         let value = (value * 10.).round() / 10.;
@@ -647,6 +700,9 @@ impl Studio {
 
     /// Chart plus the band controls.
     fn stage(&mut self, ui: &mut egui::Ui, height: f32) {
+        if self.sliding == Some(ui.ctx().viewport_id()) && !pointer_busy(ui) {
+            self.settle();
+        }
         ui.checkbox(
             &mut self.unlocked,
             t("Desenhar com o mouse", "Draw with the mouse"),
@@ -695,7 +751,7 @@ impl Studio {
                 )
                 .changed();
             if typed || slid {
-                self.set(self.edited(|i, g| if i == band { value } else { g }));
+                self.slide(ui, self.edited(|i, g| if i == band { value } else { g }));
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -867,10 +923,13 @@ impl Studio {
                 format!("{side} +{} dB", balance.abs())
             });
             if balance != self.lib.curve.bal {
-                self.set(Curve {
-                    bal: tidy(balance),
-                    ..self.lib.curve.clone()
-                });
+                self.slide(
+                    ui,
+                    Curve {
+                        bal: tidy(balance),
+                        ..self.lib.curve.clone()
+                    },
+                );
             }
         });
         note(
@@ -1012,6 +1071,7 @@ impl Studio {
 
     pub fn leave_editor(&mut self) {
         self.hearing.stop();
+        self.settle();
     }
 
     pub fn next_mode(&self, view: &View) -> Mode {
@@ -1284,9 +1344,25 @@ impl Studio {
         }
         let rule = playing.and_then(|app| self.lib.rules.iter().find(|r| r.app == app).cloned());
         if let Some(active) = &mut self.active {
-            if rule.as_ref().is_some_and(|r| r.app == active.app) {
+            if let Some(rule) = rule.as_ref().filter(|r| r.app == active.rule.app) {
                 active.silent_since = None;
-                return None;
+                active.curve = rule.eq.as_deref().and_then(|k| self.lib.preset_curve(k));
+                if rule.room == active.rule.room || !view.connected {
+                    return None;
+                }
+                // The user chose other gains for this app while it plays.
+                active.rule = rule.clone();
+                let room = rule.room.and_then(|i| self.lib.rooms[i].clone());
+                let Some(room) = room else {
+                    let (mode, gains) = active.before.take()?;
+                    return Some(Command::Room(mode, gains, true));
+                };
+                if active.before.is_none() {
+                    active.before = view.sides[0]
+                        .zip(view.sides[1])
+                        .map(|(anc, trans)| (view.mode, [anc, trans]));
+                }
+                return Some(Command::Room(room.mode, room.gains, true));
             }
             // Players stop for a moment between two tracks.
             if playing.is_none()
@@ -1313,7 +1389,7 @@ impl Studio {
             None => None,
         };
         self.active = Some(Active {
-            app: rule.app,
+            rule,
             before,
             curve,
             silent_since: None,
@@ -1517,6 +1593,65 @@ mod tests {
         s.manual_change();
         assert!(s.automatic(Some("outro.exe"), &v).is_none());
         assert!(s.active.is_none());
+    }
+
+    #[test]
+    fn rule_edited_while_it_plays_takes_effect() {
+        let mut s = studio();
+        let room = |gain: f64| {
+            Some(Room {
+                mode: None,
+                gains: [[gain; 2], [-3.; 2]],
+                eq: None,
+            })
+        };
+        s.lib.rooms = [room(-20.), room(-10.), None, None];
+        let v = view();
+        let app = "Spotify.exe";
+        s.lib.rules.push(Rule {
+            app: app.into(),
+            room: Some(0),
+            eq: None,
+        });
+        assert!(s.automatic(Some(app), &v).is_some());
+        s.lib.rules[0].eq = Some("f1".into());
+        assert!(s.automatic(Some(app), &v).is_none());
+        let curve = |s: &Studio| s.active.as_ref().unwrap().curve.clone();
+        assert_eq!(curve(&s), Some(Curve::factory(1, 10)));
+        s.lib.rules[0].room = Some(1);
+        assert!(
+            matches!(s.automatic(Some(app), &v), Some(Command::Room(None, g, true)) if g[0] == [-10.; 2])
+        );
+        s.lib.rules[0].room = None;
+        assert!(
+            matches!(s.automatic(Some(app), &v), Some(Command::Room(Some(Normal), g, true)) if g[0] == [-18.; 2])
+        );
+        assert!(s.automatic(Some(app), &v).is_none());
+    }
+
+    #[test]
+    fn closing_leaves_only_the_users_own_eq() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let read = || fs::read_to_string(dir.path().join("kuba_mali2.txt")).unwrap();
+        let mut s = studio();
+        s.folder = Some(dir.path().into());
+        s.lib.rules.push(Rule {
+            app: "a.exe".into(),
+            room: None,
+            eq: Some("f1".into()),
+        });
+        assert!(s.automatic(Some("a.exe"), &view()).is_none());
+        s.sync(&ctx);
+        assert!(read().contains("GraphicEQ"));
+        s.finish();
+        assert!(!read().contains("GraphicEQ"));
+        // A file left by an app that ended abruptly is corrected on the next start.
+        eq::write(dir.path(), Some(&Curve::factory(1, 10))).unwrap();
+        let mut s = studio();
+        s.folder = Some(dir.path().into());
+        s.sync(&ctx);
+        assert!(!read().contains("GraphicEQ"));
     }
 
     #[test]

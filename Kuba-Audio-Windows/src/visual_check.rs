@@ -82,7 +82,8 @@ impl VisualCheck {
                 egui::pos2(0., 0.),
                 egui::vec2(w as f32 / scale, h as f32 / scale),
             );
-            return (bright_ratio(im, area, scale) > 0.005)
+            // Muted text counts too: this only tells a drawn screen from an empty one.
+            return (bright_ratio(im, area, scale, 100) > 0.01)
                 .then_some(format!("PASS: captura nativa da seção Avançado. {w} x {h}"))
                 .ok_or_else(|| "captura de Avançado vazia".into());
         }
@@ -94,7 +95,7 @@ impl VisualCheck {
             0.0,
         );
         // Validate individually: logo, Auri photograph, Mali photograph, and main device panel photo.
-        let ratio = |rect: Rect| bright_ratio(im, rect, scale);
+        let ratio = |rect: Rect| bright_ratio(im, rect, scale, 180);
         let icon_rect = |pill: Rect| {
             let d = if layout.tiny {
                 44.
@@ -131,7 +132,7 @@ impl VisualCheck {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
-fn bright_ratio(im: &ColorImage, r: Rect, scale: f32) -> f32 {
+fn bright_ratio(im: &ColorImage, r: Rect, scale: f32, level: u8) -> f32 {
     let [w, h] = im.size;
     let x0 = (r.left() * scale).floor().max(0.) as usize;
     let y0 = (r.top() * scale).floor().max(0.) as usize;
@@ -142,7 +143,7 @@ fn bright_ratio(im: &ColorImage, r: Rect, scale: f32) -> f32 {
     for y in y0..y1 {
         for x in x0..x1 {
             let p = im.pixels[y * w + x];
-            if p.r() > 180 && p.g() > 180 && p.b() > 180 {
+            if p.r() > level && p.g() > level && p.b() > level {
                 bright += 1;
             }
             count += 1;
@@ -161,12 +162,12 @@ mod tests {
     fn black_frame_fails_brightness_measure() {
         let im = ColorImage::new([32, 32], egui::Color32::BLACK);
         let r = Rect::from_min_size(egui::pos2(0., 0.), egui::vec2(32., 32.));
-        assert_eq!(bright_ratio(&im, r, 1.), 0.);
+        assert_eq!(bright_ratio(&im, r, 1., 180), 0.);
     }
     #[test]
     fn white_region_is_detected() {
         let im = ColorImage::new([32, 32], egui::Color32::WHITE);
         let r = Rect::from_min_size(egui::pos2(4., 4.), egui::vec2(8., 8.));
-        assert_eq!(bright_ratio(&im, r, 2.), 1.);
+        assert_eq!(bright_ratio(&im, r, 2., 180), 1.);
     }
 }

@@ -16,14 +16,21 @@ assert permissions == {
     "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.RECORD_AUDIO",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
 }
 
 app = manifest.find("application")
 assert app.attrib[ns + "icon"] == "@drawable/ic_kuba"
-assert not app.findall("service"), "O aplicativo não precisa de serviços de notificação"
+services = {node.get(ns + "name"): node for node in app.findall("service")}
+assert set(services) == {".ProfileService", ".ModeTile", ".MediaWatch"}
+assert services[".ProfileService"].get(ns + "exported") == "false"
+# A service that the system starts must demand the system's own permission.
+assert services[".ModeTile"].get(ns + "permission") == "android.permission.BIND_QUICK_SETTINGS_TILE"
+assert services[".MediaWatch"].get(ns + "permission") == "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
 receivers = app.findall("receiver")
-assert [node.get(ns + "name") for node in receivers] == [".MaliConnectionReceiver"]
-assert [node.get(ns + "name") for node in receivers[0].findall("intent-filter/action")] == [
+assert [node.get(ns + "name") for node in receivers] == [".PanelWidget", ".MaliConnectionReceiver"]
+assert [node.get(ns + "name") for node in receivers[1].findall("intent-filter/action")] == [
     "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED"
 ]
 
@@ -43,7 +50,8 @@ assert (assets / "assets/kuba-k.png").read_bytes() == (
     root / "app/src/main/res/drawable-nodpi/ic_kuba.png"
 ).read_bytes()
 
-main = (root / "app/src/main/java/com/mali2/inspector/MainActivity.kt").read_text("utf-8")
+code = root / "app/src/main/java/com/mali2/inspector"
+main = "".join((code / name).read_text("utf-8") for name in ("MainActivity.kt", "DeviceLink.kt"))
 assert not list((root / "app/src").rglob("*.java"))
 for token in (
     'createRfcommSocketToServiceRecord',

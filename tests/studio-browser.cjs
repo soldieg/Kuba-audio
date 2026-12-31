@@ -101,8 +101,14 @@ const pagePath = path.resolve(
       assert.deepEqual((await curve()).l, Array(31).fill(0));
       assert.equal((await curve()).r[0], 12);
       await page.click('[data-ear=both]');
+      await slide('#eqBalance', -2);
       await slide('#eqBalance', -3);
       assert.equal((await curve()).bal, -3);
+      // One drag of a slider is one undo step.
+      await undo.click();
+      assert.equal((await curve()).bal, 0);
+      await slide('#eqBalance', -3);
+      await page.locator('#eqBalance').dispatchEvent('change');
 
       // Saved profiles, import and export.
       await page.fill('#eqBank input', 'Teste');
@@ -230,6 +236,13 @@ const pagePath = path.resolve(
         { anc: -24, temp: true },
         { anc: -23.5, temp: true },
       ]);
+      // Cancel while a command runs waits, then puts back the gain of each side.
+      await update({ busy: true });
+      await page.locator('#finder button').nth(4).click();
+      assert.deepEqual(await take(), []);
+      await update();
+      assert.deepEqual(await take(), [{ action: 'apply', value: { anc: -18, temp: true } }]);
+      await page.click('#finderGo');
       await page.click('#finderGo');
       await page.locator('#finder button').nth(3).click();
       const chosen = (await take()).at(-1);
@@ -246,6 +259,13 @@ const pagePath = path.resolve(
       await shot('anc');
       await page.click('#roomGo');
       assert.deepEqual(await take(), [{ action: 'mic-clear' }, { action: 'apply', value: { anc: -18, temp: true } }]);
+
+      // A refused microphone ends the test instead of listening forever.
+      await page.click('#roomGo');
+      await take();
+      await page.evaluate(() => window.kubaMic({ state: 'denied' }));
+      assert.deepEqual(await take(), [{ action: 'apply', value: { anc: -18, temp: true } }]);
+      assert(await page.locator('#micTest button').first().isEnabled());
 
       await openTab('profiles');
       await page.click('#saveRoom');
