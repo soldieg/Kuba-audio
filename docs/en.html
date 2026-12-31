@@ -13,6 +13,8 @@
     <a href="https://kuba.audio/" aria-label="Official Kuba Audio store"><img class="logo" src="assets/logo.png" alt="Kuba"></a>
     <nav aria-label="Navigation">
       <a href="#downloads">Downloads</a>
+      <a href="#new">What's new</a>
+      <a href="#investigation">Investigation</a>
       <a href="./" lang="pt-BR">Português</a>
     </nav>
   </header>
@@ -27,29 +29,116 @@
       <img class="product" src="assets/mali2-connected.png" alt="Both Kuba Mali 2 wireless earbuds">
     </section>
     <section class="section" id="downloads">
-      <p class="label">Experimental beta</p>
-      <h2>Adaptive ANC</h2>
-      <p class="summary">For 60 seconds, the app uses the Mali 2 microphone to switch between Normal and ANC as noise levels change. This experiment may reduce music quality and still needs testing on the earbuds.</p>
+      <p class="label">Beta version</p>
+      <h2>Beta 3 for Windows and Android</h2>
+      <p class="summary">New equalizer, profiles per app, and quick access to modes. This is a test version. If you prefer, download the stable version.</p>
       <div class="grid">
         <article>
           <h3>Windows <span>0.3.0 Beta 1</span></h3>
-          <p>Portable EXE for Windows x64. Open the file and select Normal or ANC before starting the test under Microphone.</p>
+          <p>Portable EXE for Windows x64, no installation needed. The equalizer requires <a href="https://sourceforge.net/projects/equalizerapo/">Equalizer APO</a>, a free program.</p>
           <a class="button primary" href="https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/Kuba-Audio-Windows-0.3.0-beta.1.exe">Download EXE</a>
           <a class="stable" href="https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Windows-0.2.8.exe">Stable version · 0.2.8</a>
         </article>
         <article>
           <h3>Android <span>1.3.0 Beta 10</span></h3>
-          <p>APK for Android 8 or later. Adaptive ANC requires Android 12 or later and microphone permission.</p>
+          <p>APK for Android 8 or later. The equalizer requires Android 9, and adaptive ANC requires Android 12.</p>
           <a class="button primary" href="https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/Kuba-Audio-Android-1.3.0-beta.10.apk">Download APK</a>
           <a class="stable" href="https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Android-1.2.10.apk">Stable version · 1.2.10</a>
         </article>
       </div>
       <div class="actions release-links"><a href="https://github.com/soldieg/Kuba-audio/releases/tag/kuba-audio-beta.3">Release notes</a><a href="https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/SHA256SUMS.txt">SHA-256</a></div>
-      <p>Both betas include ANC and transparency profiles, gain history and microphone comparisons. The 10, 15, or 31 band equalizer changes music on the phone or computer and stores nothing on the earbuds. On Windows it requires Equalizer APO, a free program. Updates are manual.</p>
+      <p>The equalizer changes music on the phone or computer and stores nothing on the earbuds. Updates are manual.</p>
+    </section>
+    <section class="section" id="new">
+      <h2>New in the beta</h2>
+      <p class="summary">These features passed automated tests. They still need validation on real earbuds.</p>
+      <div class="grid">
+        <article>
+          <h3>Sound</h3>
+          <ul>
+            <li>10, 15, or 31 band equalizer, per side</li>
+            <li>Undo, presets, and curve sharing with JSON</li>
+            <li>Gain with up to five decimal places and per side</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Profiles and modes</h3>
+          <ul>
+            <li>Automatic profile for each app</li>
+            <li>Mode sequence in the order you choose</li>
+            <li>Full diagnostics, with optional GitHub reports</li>
+          </ul>
+        </article>
+        <article>
+          <h3>On Android</h3>
+          <ul>
+            <li>Home screen widget</li>
+            <li>Notification panel and quick tile</li>
+            <li>Tap Connected to disconnect</li>
+          </ul>
+        </article>
+        <article>
+          <h3>On Windows</h3>
+          <ul>
+            <li>Tray icon with modes and profiles</li>
+            <li>Keyboard shortcuts, off by default</li>
+            <li>Finds any Mali 2 by name</li>
+          </ul>
+        </article>
+      </div>
+      <div class="actions release-links"><a href="https://github.com/soldieg/Kuba-audio/blob/main/Documentacao/NOVIDADES.md#whats-new-and-feature-status">What's new by platform</a></div>
+    </section>
+    <section class="section" id="status">
+      <h2>What works and what is experimental</h2>
+      <p class="summary">Confirmed features were used by the maintainer on one unit in earlier versions.</p>
+      <div class="grid">
+        <article>
+          <h3>Confirmed on the earbuds</h3>
+          <ul>
+            <li>Normal, ANC, and Transparency</li>
+            <li>Reading, changing, and restoring gain</li>
+            <li>Reading ANC curves</li>
+            <li>Overall battery, media, and volume</li>
+          </ul>
+        </article>
+        <article>
+          <h3>Experimental</h3>
+          <ul>
+            <li>Adaptive ANC for 60 seconds, which may reduce music quality</li>
+            <li>Best gain search and room-based gain</li>
+            <li>Microphone readings and hearing test</li>
+            <li>ANC curve editing, as a preview only</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+    <section class="section" id="investigation">
+      <h2>What we found in the earbuds</h2>
+      <p class="summary">Results from a single unit. Another hardware revision may respond differently.</p>
+      <div class="grid">
+        <article>
+          <h3>What the earbuds report</h3>
+          <ul>
+            <li>JieLi JL710N chip and ANC protocol V2.1.1</li>
+            <li>Original gains of −18 dB for ANC and −6 dB for transparency</li>
+            <li>One filter with 7 sections and one with 5, probably for ANC and transparency</li>
+          </ul>
+        </article>
+        <article>
+          <h3>No known command</h3>
+          <ul>
+            <li>The earbuds' internal equalizer</li>
+            <li>Voice prompts and their volume</li>
+            <li>Game Mode from the app</li>
+            <li>Battery for each earbud and the case</li>
+          </ul>
+        </article>
+      </div>
+      <div class="actions release-links"><a href="https://github.com/soldieg/Kuba-audio/blob/main/Documentacao/README.en.md">How the investigation was done</a><a href="https://github.com/soldieg/Kuba-audio/blob/main/Documentacao/FUNCOES-DO-FONE.md">Known earbud functions, in Portuguese</a></div>
     </section>
     <section class="section notes">
       <h2>Project status</h2>
-      <p>Pair the earbuds in your system's Bluetooth settings first. The earbuds' equalizer is still under investigation. Linux and iOS need development and testing.</p>
+      <p>Pair the earbuds in your system's Bluetooth settings first. Linux and iOS need development and testing.</p>
       <p>Independent project, unaffiliated with Kuba Audio. Use at your own risk. The maintainer tested one unit on Windows and Android and observed no issues during normal use. Bench tests of unknown features produced errors. The project assumes no responsibility for errors or damage resulting from use.</p>
       <div class="actions"><a href="https://github.com/soldieg/Kuba-audio/tree/main/Documentacao">Process and sources</a><a href="https://github.com/soldieg/Kuba-audio">Source on GitHub</a></div>
     </section>

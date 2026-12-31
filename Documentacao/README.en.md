@@ -1,6 +1,6 @@
 # Kuba Mali 2 investigation
 
-[Ler em português](README.md) · [Build and testing](COMPILACAO.en.md)
+[Ler em português](README.md) · [What's new and feature status](NOVIDADES.md#whats-new-and-feature-status) · [Build and testing](COMPILACAO.en.md)
 
 The manufacturer's documentation describes the retail product. Bench captures and replies describe the maintainer's test unit. The source shows which operations shipped in each app.
 
@@ -10,10 +10,15 @@ The manufacturer's documentation describes the retail product. Bench captures an
 2. **Protocol identity.** `0x04` returned ANC protocol `V2.1.1`. `0x39` returned family code `0x07`, interpreted as JieLi JL710N. The client checks header, sequence, length, and CRC‑16 before accepting replies. The web panel checks both values before enabling writes. This identifies a compatible profile, without identifying an individual unit or its retail firmware version.
 3. **Modes.** Physical gestures and app requests were compared for Normal, Noise Cancellation, and Transparency. The device acknowledged each supported request and the acoustic change was audible. The interface shows the last confirmed request in the session. Independent readback of the active mode remains unverified.
 4. **Gain.** Read baseline values, changed known fields and read back both sides. Cancellation uses feed-forward (FF) gain. Transparency uses its own fields. Restore uses the test unit's reference values. The native apps can remember a confirmed mode and gains for the same earbuds.
-5. **Reports and battery.** The OS supplies overall battery when it can attribute a reading to the earbuds. ANC replies supply the identity and gain values. Windows can also read observed ANC filter coefficients. On Android, the user confirms diagnostics and chooses where the JSON is saved.
+5. **Reports and battery.** The OS supplies overall battery when it can attribute a reading to the earbuds. ANC replies supply the identity and gain values. The apps can also read observed ANC filter coefficients. On Android, the user confirms diagnostics and chooses where the JSON is saved.
 6. **Media and notifications.** The Windows and Android apps use their OS media and volume controls. Android's connection banner uses a Bluetooth A2DP event, a permission to post notifications where required, and no resident service. Reading third-party media sessions is a separate permission.
 7. **Game Mode.** The manufacturer documents the left-earbud touch gesture. Passive HCI, L2CAP, and AVDTP analysis did not identify an attributable delay reading or a verified command to toggle Game Mode. See the [bench procedure and offline tool](MODO-JOGO.en.md).
 8. **Open work.** The manufacturer's published curve measures acoustic response. ANC coefficients describe noise cancellation. Access to the internal music EQ, separate battery levels, and software controls for wind reduction and multipoint remains unverified. Exploratory operations outside the shipped controls caused temporary audio changes on the test unit.
+
+9. **Files and parameters.** In December 2026, reads revealed a 496-byte filter bank and a 236-byte file of gains and options. Parameters `0x00` to `0xFF` were queried. The earbuds answered for gains and microphone calibration, and refused the rest. Names come from the chip's public SDK and do not prove what the manufacturer compiled.
+10. **Channel limits.** There is no known command for voice prompts, the internal equalizer, Game Mode, or touch mode order. The earbuds do not report mode changes made by touch. The beta equalizer runs on the computer or phone.
+
+The full list is in [Known earbud functions, in Portuguese](FUNCOES-DO-FONE.md).
 
 ## Known commands and open questions
 
@@ -23,11 +28,11 @@ The manufacturer's documentation describes the retail product. Bench captures an
 | Read and write gain | `0x2A` reads by field, `0x29` writes by field, and `0x2C` returned a table in bench testing | Paired gain controls in Windows, Android, and Web |
 | ANC identity | `0x04` reads protocol version, `0x39` reads the family code | Compatibility check in Android and Web, queries available in Windows |
 | Coefficient size | `0x30` returned the byte count | Bench diagnostic |
-| ANC curves | File reads observed using `0x34` and `0x35` | Windows |
+| ANC curves | File reads observed using `0x34` and `0x35` | Windows and Android |
 | Overall battery | OS reading when available and attributable | Windows and Android |
 | Media and system volume | OS media APIs | Windows and Android |
 | Game Mode | Physical gesture documented. App control and latency difference unverified. | Research |
-| Music EQ | No confirmed access to internal bands or presets | In development |
+| Music EQ | No confirmed access to internal bands or presets | No known command. The beta equalizes on the computer or phone |
 | Per-earbud and case battery, active mode, custom gestures, wind reduction, and multipoint | No validated read or control. Physical gestures and multipoint are described by the manufacturer. | Research |
 | Retail firmware version | ANC protocol and chip family are known. The firmware version is unconfirmed. | Unknown |
 
