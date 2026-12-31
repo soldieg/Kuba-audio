@@ -3,6 +3,7 @@ package com.mali2.inspector
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.StatusBarManager
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -10,10 +11,12 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -43,7 +46,7 @@ import kotlin.math.abs
 /** Android controls and local diagnostics for Kuba Mali 2. */
 class MainActivity : Activity() {
     companion object {
-        private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        internal val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         private const val REQUEST_CONNECT = 71
         private const val REQUEST_CONNECTION_NOTICE = 72
         private const val REQUEST_SAVE = 73
@@ -60,7 +63,13 @@ class MainActivity : Activity() {
             null
         }
 
-        fun isMali2(device: BluetoothDevice) = bluetoothName(device)?.matches(devicePattern) == true
+        /** True while the main screen is in front and runs its own control sessions. */
+        var visible = false
+            private set
+
+        fun isMali2Name(name: String?) = name?.matches(devicePattern) == true
+
+        fun isMali2(device: BluetoothDevice) = isMali2Name(bluetoothName(device))
     }
 
     private val io = Executors.newSingleThreadExecutor()
@@ -74,6 +83,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private val mic by lazy { MicTest(this) { evaluate("kubaMic", it.toString()) } }
     private val micRequest = 812
+    private val tone = ToneTest()
     private var ambientRequest = false
     private fun startInput() {
         if (!ambientRequest) return mic.start()
@@ -207,6 +217,7 @@ class MainActivity : Activity() {
                 if (foreground) mediaCard.start()
                 updateConnection()
                 evaluate("kubaRemember", cacheEnabled.toString())
+                showEqualizer()
             }
         }
         val content = FrameLayout(this)
@@ -228,13 +239,67 @@ class MainActivity : Activity() {
         if (pageReady && !disposed) web.evaluateJavascript("window.$function($json)", null)
     }
 
+    private fun showEqualizer() {
+        val curve = SavedProfiles.curve(this)?.let(MusicEq::json)
+        evaluate("kubaEq", JSONObject().put("state", ProfileService.eqState(this).name.lowercase())
+            .put("curve", curve).toString())
+    }
+
+    private fun resumeEqualizer() {
+        ProfileService.listener = { showEqualizer() }
+        DeviceLink.listener = { showExternalMode() }
+        ProfileService.sync(this)
+        showEqualizer()
+    }
+
+    /** The tile or an automatic profile may have changed the mode while this screen was away. */
+    private fun showExternalMode() {
+        val mode = DeviceLink.lastMode ?: return
+        if (target == null || busy || confirmedMode == null || confirmedMode == mode) return
+        confirmedMode = mode
+        publish()
+    }
+
+    private fun stopTone() {
+        tone.stop()
+        ProfileService.paused = false
+    }
+
+    private fun gainPair(values: JSONObject, name: String): DoubleArray? {
+        if (values.isNull(name)) return null
+        val sides = values.optJSONArray(name) ?: return values.getDouble(name).let { doubleArrayOf(it, it) }
+        if (sides.length() != 2) throw JSONException(name)
+        return DoubleArray(2) { sides.getDouble(it) }
+    }
+
+    /** Applies mode, gains and EQ together and pins them for the next connections. */
+    private fun useProfile(json: JSONObject) {
+        val profile = SavedProfiles.parse(json) ?: throw JSONException("profile")
+        prefs.edit().putBoolean("remember", true).apply()
+        evaluate("kubaRemember", "true")
+        ProfileService.setCurve(this, profile.curve)
+        runAnc("PERFIL") {
+            gains(session.setSides(profile.anc, profile.trans), clearDraft = true)
+            profile.mode?.let { mode(it) }
+            getString(R.string.profile_pinned)
+        }
+    }
+
+    private fun addTile() {
+        if (Build.VERSION.SDK_INT < 33) return publish(getString(R.string.tile_manual))
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, ModeTile::class.java), getString(R.string.tile_name),
+            Icon.createWithResource(this, R.drawable.ic_kuba_notification), mainExecutor
+        ) { }
+    }
+
     private inner class Bridge {
         @JavascriptInterface
         fun studio(): String = prefs.getString("studio-v1", null).orEmpty()
 
         @JavascriptInterface
         fun saveStudio(data: String): Boolean =
-            data.length <= 16384 && prefs.edit().putString("studio-v1",data).commit()
+            data.length <= 65536 && prefs.edit().putString("studio-v1",data).commit()
 
         @JavascriptInterface
         fun language(): String = resources.configuration.locales[0].toLanguageTag()
@@ -362,7 +427,11 @@ class MainActivity : Activity() {
         if (!pageReady || disposed) return
         val gains = JSONObject().put("anc", pairDb(0) ?: JSONObject.NULL)
             .put("trans", pairDb(2) ?: JSONObject.NULL)
+        fun sides(offset: Int) = gainBits?.let { bits ->
+            JSONArray(List(2) { kotlin.math.round(AncIdentity.db(Float.fromBits(bits[offset + it])) * 100) / 100 })
+        } ?: JSONObject.NULL
         val state = JSONObject()
+            .put("sides", JSONObject().put("anc", sides(0)).put("trans", sides(2)))
             .put("connected", target != null)
             .put("battery", target?.let { batteryLevels[it] } ?: JSONObject.NULL)
             .put("bluetoothEnabled", bluetoothEnabled())
@@ -403,6 +472,7 @@ class MainActivity : Activity() {
             main.post {
                 if (disposed || socketInUse !== socket) return@post
                 confirmedMode = value
+                DeviceLink.lastMode = value
                 saveDeviceCache()
             }
         }
@@ -544,6 +614,25 @@ class MainActivity : Activity() {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startInput()
                 else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),micRequest)
             }
+            "eq-apply" -> {
+                val curve = MusicEq.parse(request.getJSONObject("value")) ?: throw JSONException("equalizer")
+                ProfileService.setCurve(this, curve)
+            }
+            "eq-off" -> ProfileService.setCurve(this, null)
+            "profile" -> useProfile(request.getJSONObject("value"))
+            "auto" -> ProfileService.sync(this)
+            "add-tile" -> addTile()
+            "tone" -> {
+                val value = request.getJSONObject("value")
+                ProfileService.paused = true
+                try {
+                    tone.play(value.getDouble("hz"), value.getInt("ear").coerceIn(0, 1), value.getDouble("db"))
+                } catch (error: RuntimeException) {
+                    stopTone()
+                    publish(getString(R.string.tone_failed))
+                }
+            }
+            "tone-stop" -> stopTone()
             "mic-play" -> mic.listen()
             "mic-clear" -> mic.clear()
             "connect" -> connectPressed()
@@ -557,11 +646,11 @@ class MainActivity : Activity() {
             }
             "apply" -> {
                 val values = request.getJSONObject("value")
-                val anc = if (values.has("anc")) values.getDouble("anc") else null
-                val trans = if (values.has("trans")) values.getDouble("trans") else null
+                val anc = gainPair(values, "anc")
+                val trans = gainPair(values, "trans")
                 if (anc == null && trans == null) return
                 runAnc("ANC_GANHOS") {
-                    gains(session.setAbsoluteGains(anc, trans), clearDraft = true)
+                    gains(session.setSides(anc, trans), clearDraft = true)
                     getString(R.string.applied)
                 }
             }
@@ -744,6 +833,8 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
+        visible = true
+        resumeEqualizer()
         if (pageReady) {
             mediaCard.start()
             updateConnection()
@@ -759,6 +850,10 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         foreground = false
+        visible = false
+        stopTone()
+        ProfileService.listener = null
+        DeviceLink.listener = null
         mic.clear()
         main.removeCallbacks(refreshBattery)
         main.removeCallbacks(retrySync)

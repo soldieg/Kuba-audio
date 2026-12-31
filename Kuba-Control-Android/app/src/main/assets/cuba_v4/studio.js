@@ -18,27 +18,67 @@
   const label = (p, name) => make('p', p, name, 'mixNote');
   const title = (p, name) => make('h3', p, name, 'mono-label');
   const number = (x, min, max) => Number.isFinite(x) && x >= min && x <= max;
-  const good = (b) =>
-    Array.isArray(b) && b.length === 10 && b.every((x) => Number.isInteger(x) && number(x, -12, 12));
+  const layouts = {
+    10: [31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+    15: [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000],
+    31: [
+      20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000,
+      2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000,
+    ],
+  };
+  const gainList = (b) => Array.isArray(b) && Boolean(layouts[b.length]) && b.every((x) => number(x, -12, 12));
+  const good = (c) => Boolean(c) && gainList(c.l) && gainList(c.r) && c.l.length === c.r.length && number(c.bal, -12, 12);
+  const curveOf = (b) => ({ l: b.slice(), r: b.slice(), bal: 0 });
+  const copyCurve = (c) => ({ l: c.l.slice(), r: c.r.slice(), bal: c.bal });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const pair = (b) => Array.isArray(b) && b.length === 2 && number(b[0], -30, 3) && number(b[1], -30, 0);
-  const flat = () => Array(10).fill(0);
-  let data = { slots: [flat(), flat()], saved: [], rooms: [null, null, null, null], history: [] };
+  const sidesOk = (b, max) => Array.isArray(b) && b.length === 2 && b.every((x) => number(x, -30, max));
+  const modeKeys = ['normal', 'transparencia', 'anc'];
+  const roomOk = (r) =>
+    r === null ||
+    (Boolean(r) &&
+      (r.mode === null || modeKeys.includes(r.mode)) &&
+      sidesOk(r.gains?.anc, 3) &&
+      sidesOk(r.gains?.trans, 0) &&
+      (r.eq === null || good(r.eq)));
+  // Earlier versions stored ten gains for both ears and rooms with only an ANC and transparency pair.
+  const upgradeCurve = (c) => (gainList(c) ? curveOf(c) : c);
+  const upgradeRoom = (r) =>
+    pair(r) ? { mode: null, gains: { anc: [r[0], r[0]], trans: [r[1], r[1]] }, eq: null } : r;
+  const flat = (n = 10) => curveOf(Array(n).fill(0));
+  let data = {
+    slots: [flat(), flat()],
+    saved: [],
+    rooms: [null, null, null, null],
+    history: [],
+    cycle: modeKeys.slice(),
+    auto: { call: null, game: null, media: null },
+  };
   try {
     const parsed = JSON.parse(
       window.KubaNative?.studio?.() || localStorage.getItem('studio-v1') || 'null',
     );
-    if (
-      parsed &&
-      parsed.slots.length === 2 &&
-      parsed.slots.every(good) &&
-      parsed.rooms.length === 4 &&
-      parsed.rooms.every((p) => p === null || pair(p)) &&
-      parsed.saved.length <= 32 &&
-      parsed.saved.every((p) => typeof p.name === 'string' && p.name.length <= 32 && good(p.bands)) &&
-      parsed.history.length <= 12 &&
-      parsed.history.every(pair)
-    )
-      data = parsed;
+    if (parsed) {
+      parsed.slots = parsed.slots.map(upgradeCurve);
+      parsed.saved = parsed.saved.map((p) => (p.bands ? { name: p.name, curve: curveOf(p.bands) } : p));
+      parsed.rooms = parsed.rooms.map(upgradeRoom);
+      parsed.cycle ??= data.cycle;
+      parsed.auto ??= data.auto;
+      if (
+        parsed.slots.length === 2 &&
+        parsed.slots.every(good) &&
+        parsed.rooms.length === 4 &&
+        parsed.rooms.every(roomOk) &&
+        parsed.saved.length <= 32 &&
+        parsed.saved.every((p) => typeof p.name === 'string' && p.name.length <= 32 && good(p.curve)) &&
+        parsed.history.length <= 12 &&
+        parsed.history.every(pair) &&
+        parsed.cycle.length >= 2 &&
+        parsed.cycle.every((m) => modeKeys.includes(m)) &&
+        Object.values(parsed.auto).every((s) => s === null || [0, 1, 2, 3].includes(s))
+      )
+        data = parsed;
+    }
   } catch {
     /* Ignore damaged or unavailable storage. */
   }
@@ -54,8 +94,37 @@
       return false;
     }
   };
+  const usable = () => state.connected && state.controlsReady && !busy;
+  const modeName = { normal: t.normal, transparencia: t.trans, anc: t.anc };
+
+  // Mode cycle, right under the three mode buttons.
+  const cycles = [
+    ['normal', 'transparencia', 'anc'],
+    ['normal', 'anc', 'transparencia'],
+    ['transparencia', 'anc'],
+    ['normal', 'transparencia'],
+    ['normal', 'anc'],
+  ];
+  const cycleRow = row(document.querySelector('[data-modes]').parentElement);
+  const cyclePick = make('select', cycleRow);
+  cyclePick.id = 'modeCycle';
+  cyclePick.setAttribute('aria-label', tx('Ciclo do app', 'App cycle'));
+  cycles.forEach((c, i) => {
+    make('option', cyclePick, c.map((m) => modeName[m]).join(' → ')).value = i;
+  });
+  cyclePick.value = Math.max(0, cycles.findIndex((c) => same(c, data.cycle)));
+  cyclePick.onchange = () => {
+    data.cycle = cycles[+cyclePick.value].slice();
+    save();
+    showGains();
+  };
+  const nextMode = () => data.cycle[(data.cycle.indexOf(state.mode) + 1) % data.cycle.length];
+  const cycleGo = btn(cycleRow, '', () => dispatch('mode', nextMode()));
+  cycleGo.id = 'cycleGo';
+  btn(cycleRow, tx('Botão rápido do Android', 'Android quick button'), () => dispatch('add-tile'));
+
   const gains = el('gainBank');
-  make('summary', gains, tx('Perfis e histórico de ganhos', 'Gain profiles and history'));
+  make('summary', gains, tx('Perfis e histórico de ganhos', 'Profiles and gain history'));
   const roomNames = [
     tx('Escritório', 'Office'),
     tx('Rua', 'Street'),
@@ -71,49 +140,69 @@
     }),
   );
   const comparison = label(gains, '');
+  const roomInfo = label(gains, '');
   const roomActions = row(gains);
   const pending = () => [staged.anc ?? state.gains.anc, staged.trans ?? state.gains.trans];
-  const usable = () => state.connected && state.controlsReady && !busy;
   const stagePair = (p) => {
     if (!usable() || !pair(p)) return;
     staged = { anc: p[0], trans: p[1] };
     refresh();
     message(t.staged);
   };
-  const saveRoom = btn(roomActions, tx('Guardar par', 'Save pair'), () => {
-    if (pair(pending())) {
-      data.rooms[room] = pending();
-      save();
-      showGains();
-    }
+  const currentRoom = () => {
+    const sides = (kind) => (staged[kind] == null ? state.sides?.[kind] : [staged[kind], staged[kind]]);
+    const r = { mode: state.mode, gains: { anc: sides('anc'), trans: sides('trans') }, eq: activeCurve() };
+    return roomOk(r) ? JSON.parse(JSON.stringify(r)) : null;
+  };
+  const saveRoom = btn(roomActions, tx('Guardar perfil', 'Save profile'), () => {
+    const r = currentRoom();
+    if (!r) return;
+    data.rooms[room] = r;
+    save();
+    dispatch('auto');
+    showGains();
   });
-  const useRoom = btn(roomActions, '', () => stagePair(data.rooms[room]));
+  saveRoom.id = 'saveRoom';
+  const useRoom = btn(roomActions, tx('Usar e fixar', 'Use and pin'), () => {
+    const r = data.rooms[room];
+    if (!usable() || !r || !window.keepGains()) return;
+    if (r.eq) showCurve(r.eq);
+    dispatch('profile', r);
+  });
+  useRoom.id = 'useRoom';
   label(
     gains,
     tx(
-      'ANC / Transparência em dB. Selecione e toque em Aplicar para enviar.',
-      'ANC / Transparency in dB. Select and tap Apply to send.',
+      'Um perfil guarda modo, ganhos dos dois lados e EQ. Usar e fixar aplica tudo e repete quando o Mali 2 reconectar.',
+      'A profile keeps mode, gains for both sides and EQ. Use and pin applies everything and repeats it when the Mali 2 reconnects.',
     ),
   );
   const history = row(gains);
   const print = (p) => (pair(p) ? p.map((n) => n.toFixed(2)).join(' / ') + ' dB' : '—');
+  const printSides = (p) => (p[0] === p[1] ? p[0].toFixed(2) : p.map((n) => n.toFixed(2)).join(' | ')) + ' dB';
   function showGains() {
     readFilters.disabled = !usable();
+    cycleGo.textContent = tx('Alternar · ', 'Switch · ') + modeName[nextMode()];
+    cycleGo.disabled = !usable();
     roomButtons.forEach((b, i) => b.classList.toggle('gold', i === room));
     comparison.textContent =
       tx('Lido  ', 'Read  ') + print([state.gains.anc, state.gains.trans]) + '  →  ' + print(pending());
-    saveRoom.disabled = !usable() || !pair(pending());
-    if (data.rooms[room] && pair([state.gains.anc, state.gains.trans])) {
-      const [a, b] = data.rooms[room];
-      comparison.textContent +=
-        ' · Δ ' + (a - state.gains.anc).toFixed(2) + ' / ' + (b - state.gains.trans).toFixed(2) + ' dB';
-    }
-    useRoom.textContent = print(data.rooms[room]);
-    useRoom.disabled = !usable() || !data.rooms[room];
+    const r = data.rooms[room];
+    roomInfo.textContent = r
+      ? [
+          r.mode ? modeName[r.mode] : tx('Modo atual', 'Current mode'),
+          'ANC ' + printSides(r.gains.anc),
+          tx('Transp. ', 'Transp. ') + printSides(r.gains.trans),
+          r.eq ? 'EQ ' + r.eq.l.length + tx(' bandas', ' bands') : tx('EQ desligado', 'EQ off'),
+        ].join(' · ')
+      : tx('Perfil vazio. Ajuste o fone e guarde.', 'Empty profile. Adjust the earbuds and save.');
+    saveRoom.disabled = !usable() || !currentRoom();
+    useRoom.disabled = !usable() || !r;
     history.replaceChildren();
     data.history.forEach((p, i) => {
       btn(history, '#' + (i + 1) + '  ' + print(p), () => stagePair(p)).disabled = !usable();
     });
+    showSides();
   }
   window.showGainBank = showGains;
   window.keepGains = () => {
@@ -124,6 +213,91 @@
     showGains();
     return save();
   };
+
+  const addSection = (id, after, name) => {
+    const box = document.createElement('details');
+    box.className = 'audioTools';
+    box.id = id;
+    after.after(box);
+    make('summary', box, name);
+    return box;
+  };
+  const lados = addSection('sideGains', gains, tx('Ganhos por lado', 'Gains per side'));
+  label(
+    lados,
+    tx(
+      'Ajusta cada lado em separado. Os nomes seguem o protocolo do chip: confirme no ouvido qual lado muda.',
+      'Adjusts each side on its own. Names follow the chip protocol: confirm by ear which side changes.',
+    ),
+  );
+  const sideFields = [
+    ['anc', 3, t.gainAnc],
+    ['trans', 0, t.gainTrans],
+  ].flatMap(([kind, max, name]) => {
+    const line = row(lados);
+    make('span', line, name);
+    return [tx('Esq.', 'Left'), tx('Dir.', 'Right')].map((side, i) => {
+      const field = make('input', line);
+      Object.assign(field, { type: 'number', min: -30, max, step: 0.5 });
+      field.setAttribute('aria-label', name + ' ' + side);
+      field.placeholder = side;
+      field.oninput = () => {
+        field.dataset.edited = '1';
+      };
+      return { field, kind, max, i };
+    });
+  });
+  const sideGo = btn(row(lados), tx('Aplicar por lado', 'Apply per side'), () => {
+    const value = { anc: [], trans: [] };
+    for (const { field, kind, max, i } of sideFields) {
+      if (!field.value || !number(field.valueAsNumber, -30, max)) {
+        message(t.gain);
+        return;
+      }
+      value[kind][i] = field.valueAsNumber;
+    }
+    if (!window.keepGains()) return;
+    for (const { field } of sideFields) delete field.dataset.edited;
+    dispatch('apply', value);
+  });
+  sideGo.id = 'applySides';
+  function showSides() {
+    sideGo.disabled = !usable();
+    for (const { field, kind, i } of sideFields) {
+      field.disabled = !usable();
+      if (!state.connected) delete field.dataset.edited;
+      if (!field.dataset.edited) field.value = state.sides?.[kind]?.[i] ?? '';
+    }
+  }
+
+  const autoBox = addSection('autoProfile', lados, tx('Perfil automático', 'Automatic profile'));
+  label(
+    autoBox,
+    tx(
+      'Troca de perfil pelo tipo de som do celular. Sem som com regra, volta ao perfil fixado.',
+      'Switches profile by the kind of sound on the phone. With no matching sound, the pinned profile returns.',
+    ),
+  );
+  for (const [kind, name] of [
+    ['call', tx('Chamada', 'Call')],
+    ['game', tx('Jogo', 'Game')],
+    ['media', tx('Música e vídeo', 'Music and video')],
+  ]) {
+    const line = row(autoBox);
+    make('span', line, name);
+    const choice = make('select', line);
+    choice.dataset.auto = kind;
+    choice.setAttribute('aria-label', name);
+    make('option', choice, tx('Não trocar', 'Do not switch')).value = '';
+    roomNames.forEach((n, i) => {
+      make('option', choice, n).value = i;
+    });
+    choice.value = data.auto[kind] ?? '';
+    choice.onchange = () => {
+      data.auto[kind] = choice.value === '' ? null : +choice.value;
+      if (save()) dispatch('auto');
+    };
+  }
   const filters = el('ancBank');
   make('summary', filters, tx('Curvas de ANC no fone', 'Earbud ANC curves'));
   label(
@@ -282,15 +456,13 @@
     plot();
   };
 
-  showGains();
-
   const eq = el('equalizer');
-  make('summary', eq, tx('Equalizador musical  ·  10 bandas', 'Music EQ  ·  10 bands'));
+  make('summary', eq, tx('Equalizador musical', 'Music EQ'));
   label(
     eq,
     tx(
-      'Curvas de projeto em dB por frequência (Hz). O áudio permanece inalterado.',
-      'Design curves in dB by frequency (Hz). Audio stays unchanged.',
+      'Ganhos em dB por frequência (Hz). Ligue para ouvir na música deste celular. A curva fica no app e volta quando o Mali 2 reconectar.',
+      'Gains in dB by frequency (Hz). Turn on to hear it on music from this phone. The curve stays in the app and returns when the Mali 2 reconnects.',
     ),
   );
   const presetRow = row(eq);
@@ -303,41 +475,72 @@
     'Cinema',
   ];
   const presets = [
-    flat(),
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     [5, 4, 3, 1, 0, 0, 0, 0, 0, 0],
     [-2, -2, -1, 0, 1, 3, 3, 1, 0, 0],
     [-2, 0, 2, 4, -2, -2, 0, 0, 4, 4],
     [0, 0, 0, 4, 4, 4, 0, 2, 3, 4],
     [4, 3, 1, 0, -1, 0, 2, 2, 1, 1],
   ];
+  const half = (v) => Math.max(-12, Math.min(12, Math.round(v * 2) / 2)) + 0;
+  // Reads a gain between the known points on a logarithmic frequency axis.
+  function interpolate(points, values, hz) {
+    if (hz <= points[0]) return values[0];
+    for (let i = 1; i < points.length; i++)
+      if (hz <= points[i])
+        return (
+          values[i - 1] +
+          ((values[i] - values[i - 1]) * Math.log(hz / points[i - 1])) / Math.log(points[i] / points[i - 1])
+        );
+    return values.at(-1);
+  }
+  const resize = (values, n) =>
+    values.length === n
+      ? values.slice()
+      : layouts[n].map((hz) => half(interpolate(layouts[values.length], values, hz)));
+  const resizeCurve = (c, n) => ({ l: resize(c.l, n), r: resize(c.r, n), bal: c.bal });
   let side = 0,
+    ear = 'both',
     band = 5,
-    pointer = null;
+    pointer = null,
+    live = false,
+    sent = '';
   const undo = [],
     redo = [];
+  const shown = (c) => (ear === 'r' ? c.r : c.l);
+  function activeCurve() {
+    return live ? copyCurve(data.slots[side]) : null;
+  }
   function mark() {
-    undo.push([side, data.slots[side].slice()]);
+    undo.push([side, copyCurve(data.slots[side])]);
     if (undo.length > 64) undo.shift();
     redo.length = 0;
   }
-  function replace(v) {
-    if (good(v)) {
-      mark();
-      data.slots[side] = v.slice();
-      save();
-      draw();
-    }
-  }
-  function move(from, to) {
-    if (!from.length) return;
-    const [s, v] = from.pop();
-    to.push([s, data.slots[s].slice()]);
-    side = s;
-    data.slots[s] = v;
+  function replace(c) {
+    if (!good(c) || same(c, data.slots[side])) return;
+    mark();
+    data.slots[side] = copyCurve(c);
     save();
     draw();
   }
-  names.forEach((n, i) => btn(presetRow, n, () => replace(presets[i])));
+  function edit(values) {
+    const c = copyCurve(data.slots[side]);
+    if (ear !== 'r') c.l = values.slice();
+    if (ear !== 'l') c.r = values.slice();
+    return c;
+  }
+  function move(from, to) {
+    if (!from.length) return;
+    const [s, c] = from.pop();
+    to.push([s, copyCurve(data.slots[s])]);
+    side = s;
+    data.slots[s] = c;
+    save();
+    draw();
+  }
+  names.forEach((n, i) =>
+    btn(presetRow, n, () => replace(edit(resize(presets[i], data.slots[side].l.length)))),
+  );
   const ab = row(eq);
   const tabs = ['A', 'B'].map((n, i) =>
     btn(ab, n, () => {
@@ -346,37 +549,60 @@
     }),
   );
   const copy = btn(ab, '', () => {
-    const v = data.slots[side];
+    const c = data.slots[side];
     side = 1 - side;
-    replace(v);
+    replace(c);
     side = 1 - side;
     draw();
   });
   const back = btn(ab, tx('Desfazer', 'Undo'), () => move(undo, redo));
   const forward = btn(ab, tx('Refazer', 'Redo'), () => move(redo, undo));
+  const shape = row(eq);
+  const count = make('select', shape);
+  count.id = 'eqBands';
+  count.setAttribute('aria-label', tx('Quantidade de bandas', 'Number of bands'));
+  for (const n of Object.keys(layouts)) make('option', count, n + tx(' bandas', ' bands')).value = n;
+  count.onchange = () => replace(resizeCurve(data.slots[side], +count.value));
+  const ears = [
+    ['both', tx('Dois lados', 'Both sides')],
+    ['l', tx('Esquerdo', 'Left')],
+    ['r', tx('Direito', 'Right')],
+  ].map(([key, n]) => {
+    const b = btn(shape, n, () => {
+      ear = key;
+      draw();
+    });
+    b.dataset.ear = key;
+    return b;
+  });
   const graph = make('canvas', eq);
   graph.id = 'musicChart';
   graph.setAttribute('aria-label', tx('Curvas A e B em dB', 'Curves A and B in dB'));
-  const freq = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+  const freqName = (hz) =>
+    hz >= 1000 ? +(hz / 1000).toFixed(2) + 'k' : String(hz === 31.25 ? 31 : hz === 62.5 ? 62 : hz);
   const bar = row(eq),
     pick = make('select', bar),
     slider = make('input', bar),
     info = make('output', bar);
   pick.setAttribute('aria-label', tx('Frequência', 'Frequency'));
-  freq.forEach((x, i) => {
-    make('option', pick, x + ' Hz').value = i;
-  });
   pick.onchange = () => {
     band = +pick.value;
     draw();
   };
-  Object.assign(slider, { type: 'range', min: -12, max: 12, step: 1 });
+  Object.assign(slider, { type: 'range', min: -12, max: 12, step: 0.5 });
   slider.setAttribute('aria-label', 'dB');
   slider.oninput = () => {
-    const v = data.slots[side].slice();
+    const v = shown(data.slots[side]).slice();
     v[band] = slider.valueAsNumber;
-    replace(v);
+    replace(edit(v));
   };
+  const balanceRow = row(eq);
+  make('span', balanceRow, tx('Balanço E / D', 'Balance L / R'));
+  const balance = make('input', balanceRow);
+  Object.assign(balance, { id: 'eqBalance', type: 'range', min: -12, max: 12, step: 0.5 });
+  balance.setAttribute('aria-label', tx('Balanço', 'Balance'));
+  const balanceInfo = make('output', balanceRow);
+  balance.oninput = () => replace({ ...copyCurve(data.slots[side]), bal: balance.valueAsNumber });
   function canvas(el) {
     const w = el.clientWidth,
       h = el.clientHeight,
@@ -389,19 +615,43 @@
     c.textAlign = 'center';
     return { c, w, h };
   }
+  function sync() {
+    const curve = JSON.stringify(data.slots[side]);
+    if (!live || curve === sent) return;
+    sent = curve;
+    dispatch('eq-apply', data.slots[side]);
+  }
   function draw() {
-    const b = data.slots[side],
-      alt = data.slots[1 - side];
+    sync();
+    const slot = data.slots[side],
+      n = slot.l.length,
+      hz = layouts[n],
+      b = shown(slot);
+    // With one ear selected the grey line is the other ear. Otherwise it is the other slot.
+    const alt = ear === 'both' ? resize(data.slots[1 - side].l, n) : ear === 'l' ? slot.r : slot.l;
+    if (pick.options.length !== n) {
+      pick.replaceChildren();
+      hz.forEach((f, i) => {
+        make('option', pick, freqName(f) + ' Hz').value = i;
+      });
+    }
+    band = Math.min(band, n - 1);
     tabs.forEach((v, i) => v.classList.toggle('gold', i === side));
+    ears.forEach((v) => v.classList.toggle('gold', v.dataset.ear === ear));
+    count.value = String(n);
     copy.textContent = side ? 'B → A' : 'A → B';
     back.disabled = !undo.length;
     forward.disabled = !redo.length;
     pick.value = String(band);
     slider.value = b[band];
     info.textContent = b[band] + ' dB   Δ ' + (b[band] - alt[band]) + ' dB';
+    balance.value = slot.bal;
+    balanceInfo.textContent = slot.bal
+      ? (slot.bal > 0 ? tx('Direito +', 'Right +') : tx('Esquerdo +', 'Left +')) + Math.abs(slot.bal) + ' dB'
+      : tx('Centro', 'Centre');
     if (!eq.open) return;
     const { c, w, h } = canvas(graph);
-    const x = (i) => 27 + ((w - 46) * i) / 9,
+    const x = (i) => 27 + ((w - 46) * i) / (n - 1),
       y = (v) => 15 + ((12 - v) * (h - 44)) / 24;
     for (const g of [-12, -6, 0, 6, 12]) {
       c.fillStyle = '#aaa493';
@@ -419,48 +669,56 @@
       v.forEach((g, i) => c.lineTo(x(i), y(g)));
       c.stroke();
     }
+    const every = n === 31 ? 3 : n === 15 ? 2 : 1,
+      first = n === 31 ? 2 : 0;
     b.forEach((g, i) => {
       c.fillStyle = i === band ? 'white' : '#f1c84b';
       c.beginPath();
-      c.arc(x(i), y(g), i === band ? 5 : 3.4, 0, Math.PI * 2);
+      c.arc(x(i), y(g), i === band ? 5 : n === 31 ? 2.4 : 3.4, 0, Math.PI * 2);
       c.fill();
-      c.fillText(freq[i], x(i), h - 9);
+      if (i % every === first) c.fillText(freqName(hz[i]), x(i), h - 9);
     });
   }
   graph.onpointerdown = (e) => {
     if (pointer !== null) return;
-    const r = graph.getBoundingClientRect();
+    const r = graph.getBoundingClientRect(),
+      last = data.slots[side].l.length - 1;
     pointer = e.pointerId;
     graph.setPointerCapture(pointer);
     mark();
-    band = Math.min(9, Math.max(0, Math.round(((e.clientX - r.left - 27) * 9) / (r.width - 46))));
+    band = Math.min(last, Math.max(0, Math.round(((e.clientX - r.left - 27) * last) / (r.width - 46))));
     graph.onpointermove(e);
   };
   graph.onpointermove = (e) => {
     if (pointer !== e.pointerId) return;
     const r = graph.getBoundingClientRect();
-    data.slots[side][band] = Math.max(
-      -12,
-      Math.min(12, Math.round(12 - ((e.clientY - r.top - 15) * 24) / (r.height - 44))),
-    );
+    const v = shown(data.slots[side]).slice();
+    v[band] = half(12 - ((e.clientY - r.top - 15) * 24) / (r.height - 44));
+    data.slots[side] = edit(v);
     draw();
   };
   graph.onlostpointercapture = () => {
     pointer = null;
     save();
   };
-  eq.ontoggle = draw;
+  function showCurve(c) {
+    const at = data.slots.findIndex((s) => same(s, c));
+    if (at >= 0) side = at;
+    else replace(c);
+    draw();
+  }
   window.addEventListener('resize', draw);
   label(
     eq,
     tx(
-      'Amarelo • curva ativa no editor. Cinza • comparação.',
-      'Gold • selected curve. Grey • comparison.',
+      'Amarelo • curva em edição. Cinza • outra curva, ou o outro lado quando só um está selecionado.',
+      'Gold • curve being edited. Grey • other curve, or the other side when only one is selected.',
     ),
   );
   const bank = row(eq),
     name = make('input', bank),
     saved = row(eq);
+  bank.id = 'eqBank';
   name.placeholder = tx('Nome do preset', 'Preset name');
   name.maxLength = 32;
   const note = label(eq, '');
@@ -469,7 +727,7 @@
     for (const p of data.saved)
       btn(saved, p.name, () => {
         name.value = p.name;
-        replace(p.bands);
+        replace(p.curve);
         list();
       });
     store.disabled = !name.value.trim();
@@ -485,7 +743,7 @@
       note.textContent = tx('Limite de 32 presets', '32 preset limit');
       return;
     }
-    data.saved = [...rest, { name: key, bands: data.slots[side].slice() }];
+    data.saved = [...rest, { name: key, curve: copyCurve(data.slots[side]) }];
     save();
     list();
   });
@@ -497,23 +755,137 @@
   name.oninput = list;
   const transfer = row(eq),
     json = make('input', transfer);
-  json.placeholder = tx('Dez ganhos em JSON', 'Ten gains in JSON');
-  json.maxLength = 256;
+  transfer.id = 'eqTransfer';
+  json.placeholder = tx('Curva em JSON', 'Curve as JSON');
+  json.maxLength = 1024;
   btn(transfer, tx('Exportar', 'Export'), () => {
-    json.value = JSON.stringify(data.slots[side]);
+    const c = data.slots[side];
+    json.value = JSON.stringify(same(c.l, c.r) && !c.bal ? c.l : c);
     json.select();
   });
   btn(transfer, tx('Importar', 'Import'), () => {
     try {
-      const v = JSON.parse(json.value);
+      const v = upgradeCurve(JSON.parse(json.value));
       if (!good(v)) throw Error();
       replace(v);
       note.textContent = '';
     } catch {
-      note.textContent = tx('Use dez inteiros de −12 a +12.', 'Use ten integers from −12 to +12.');
+      note.textContent = tx(
+        'Use 10, 15 ou 31 ganhos de −12 a +12, ou uma curva exportada pelo app.',
+        'Use 10, 15 or 31 gains from −12 to +12, or a curve exported by the app.',
+      );
     }
   });
-  btn(eq, tx('Aplicar no DSP • indisponível', 'Apply to DSP • unavailable'), () => {}).disabled = true;
+
+  // Hearing test. Reference: ISO 226 free-field threshold, relative to 1 kHz. Half of the difference is applied.
+  const testHz = [125, 250, 500, 1000, 2000, 4000, 8000];
+  const threshold = [22.1, 11.4, 4.4, 2.4, -1.3, -5.4, 12.6];
+  const fromHearing = (heard, n) => {
+    const base = (heard[0][3] + heard[1][3]) / 2;
+    const [l, r] = heard.map((levels) => {
+      const fix = levels.map((v, i) => Math.max(-6, Math.min(6, (v - base - (threshold[i] - threshold[3])) / 2)));
+      return layouts[n].map((hz) => half(interpolate(testHz, fix, hz)));
+    });
+    return { l, r, bal: 0 };
+  };
+  const hearing = make('details', eq);
+  hearing.id = 'hearing';
+  make('summary', hearing, tx('Criar curva pelo ouvido', 'Create a curve by ear'));
+  label(
+    hearing,
+    tx(
+      'Em silêncio, com os dois fones, deixe o volume no meio. Em cada tom, baixe até quase sumir e toque em Próximo. São 14 tons. Não é exame de audição.',
+      'In a quiet room, wear both earbuds with volume at half. For each tone, lower it until it almost fades and tap Next. There are 14 tones. This is not a hearing exam.',
+    ),
+  );
+  const testInfo = label(hearing, ''),
+    testRow = row(hearing);
+  let step = -1,
+    level = -50,
+    heard = [[], []];
+  const playTone = () => dispatch('tone', { hz: testHz[step % 7], ear: Math.floor(step / 7), db: level });
+  const softer = btn(testRow, tx('Mais baixo', 'Softer'), () => changeLevel(-4));
+  const louder = btn(testRow, tx('Mais alto', 'Louder'), () => changeLevel(4));
+  const nextTone = btn(testRow, '', () => {
+    if (step >= 0) heard[Math.floor(step / 7)][step % 7] = level;
+    else heard = [[], []];
+    step++;
+    if (step === 14) {
+      endTest();
+      replace(fromHearing(heard, data.slots[side].l.length));
+      testInfo.textContent = tx('Curva criada. Ligue o EQ para ouvir.', 'Curve created. Turn EQ on to hear it.');
+      return;
+    }
+    level = -50;
+    playTone();
+    showTest();
+  });
+  nextTone.id = 'nextTone';
+  const cancelTest = btn(testRow, tx('Cancelar', 'Cancel'), () => endTest());
+  function changeLevel(by) {
+    level = Math.max(-90, Math.min(-20, level + by));
+    playTone();
+    showTest();
+  }
+  function endTest() {
+    if (step >= 0) dispatch('tone-stop');
+    step = -1;
+    showTest();
+  }
+  function showTest() {
+    const on = step >= 0;
+    softer.disabled = louder.disabled = cancelTest.disabled = !on;
+    nextTone.textContent = on ? tx('Próximo', 'Next') : tx('Começar', 'Start');
+    testInfo.textContent = on
+      ? step + 1 + '/14 · ' + (step < 7 ? tx('Esquerdo', 'Left') : tx('Direito', 'Right')) +
+        ' · ' + testHz[step % 7] + ' Hz · ' + level + ' dBFS'
+      : '';
+  }
+  hearing.ontoggle = () => {
+    if (!hearing.open) endTest();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) endTest();
+  });
+  showTest();
+  eq.ontoggle = (e) => {
+    if (e.target !== eq) return;
+    if (!eq.open) endTest();
+    draw();
+  };
+
+  const power = btn(row(eq), '', () => {
+    if (live) dispatch('eq-off');
+    else dispatch('eq-apply', data.slots[side]);
+  });
+  power.id = 'eqPower';
+  const status = label(eq, '');
+  status.id = 'eqStatus';
+  window.kubaEq = ({ state: eqState, curve }) => {
+    const resumed = !live;
+    live = eqState === 'active' || eqState === 'waiting';
+    if (!live) sent = '';
+    else if (resumed && good(curve)) {
+      curve = copyCurve(curve);
+      sent = JSON.stringify(curve);
+      if (pointer === null) showCurve(curve);
+    }
+    power.disabled = eqState === 'old';
+    power.textContent = live ? tx('Desligar EQ', 'Turn EQ off') : tx('Ligar EQ na música', 'Turn EQ on for music');
+    power.classList.toggle('gold', live);
+    status.textContent =
+      {
+        active: tx('Ligado. Mude a curva e ouça na hora.', 'On. Change the curve and hear it right away.'),
+        waiting: tx('Ligado. Aguardando o Mali 2 conectar.', 'On. Waiting for the Mali 2 to connect.'),
+        unsupported: tx(
+          'Este celular recusou o equalizador do sistema.',
+          'This phone refused the system equalizer.',
+        ),
+        old: tx('Precisa do Android 9 ou superior.', 'Requires Android 9 or later.'),
+      }[eqState] || '';
+    showGains();
+  };
+  window.kubaEq({ state: 'off' });
   list();
   draw();
 

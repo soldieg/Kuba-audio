@@ -139,18 +139,20 @@ internal class AncIdentity private constructor(val protocol: String, val chipCod
             return value
         }
 
-        fun setAbsoluteGains(anc: Double?, trans: Double?): IntArray {
+        fun setAbsoluteGains(anc: Double?, trans: Double?): IntArray =
+            setSides(anc?.let { doubleArrayOf(it, it) }, trans?.let { doubleArrayOf(it, it) })
+
+        /** Gains in dB as left and right. A null pair stays unchanged. */
+        fun setSides(anc: DoubleArray?, trans: DoubleArray?): IntArray {
             requireControlProfile()
             val target = EnumMap<Gain, Float>(Gain::class.java)
             if (anc != null) {
-                val value = pairValue(anc, false)
-                target[Gain.FF_LEFT] = value
-                target[Gain.FF_RIGHT] = value
+                target[Gain.FF_LEFT] = pairValue(anc[0], false)
+                target[Gain.FF_RIGHT] = pairValue(anc[1], false)
             }
             if (trans != null) {
-                val value = pairValue(trans, true)
-                target[Gain.TRANS_LEFT] = value
-                target[Gain.TRANS_RIGHT] = value
+                target[Gain.TRANS_LEFT] = pairValue(trans[0], true)
+                target[Gain.TRANS_RIGHT] = pairValue(trans[1], true)
             }
             writeVerified(target)
             return readProfileGains()

@@ -87,4 +87,17 @@
     <string name="volume_fixed">Volume fixo</string>
     <string name="toggle">Reproduzir ou pausar</string>
     <string name="filters_loaded">Curvas lidas do fone.</string>
+    <string name="keep_channel">Perfil e equalizador</string>
+    <string name="keep_title">Perfil do Mali 2 ativo</string>
+    <string name="keep_text">Mantendo o que você fixou</string>
+    <string name="eq_active">Equalizador ligado na música</string>
+    <string name="eq_off">Desligar EQ</string>
+    <string name="profile_pinned">Perfil aplicado e fixado. Volta sozinho na próxima conexão.</string>
+    <string name="tone_failed">Não foi possível tocar o tom</string>
+    <string name="tile_name">Modo do Mali 2</string>
+    <string name="tile_switch">Trocar modo</string>
+    <string name="tile_busy">Trocando…</string>
+    <string name="tile_offline">Desconectado</string>
+    <string name="tile_failed">Tente de novo</string>
+    <string name="tile_manual">Abra as configurações rápidas do Android, toque em editar e adicione Modo do Mali 2.</string>
 </resources>
