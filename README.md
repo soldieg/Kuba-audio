@@ -10,8 +10,8 @@ O **Kuba Audio** é um aplicativo independente para ajustar o **Kuba Mali 2**, f
 | --- | --- | --- |
 | Windows | 0.2.8 | [Executável (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Windows-0.2.8.exe) |
 | Android 8 ou superior | 1.2.10 | [Aplicativo (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Android-1.2.10.apk) |
-| Windows, beta | 0.3.0 Beta 1 | [Executável (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.2/Kuba-Audio-Windows-0.3.0-beta.1.exe) |
-| Android, beta | 1.3.0 Beta 10 | [Aplicativo (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.2/Kuba-Audio-Android-1.3.0-beta.10.apk) |
+| Windows, beta | 0.3.0 Beta 1 | [Executável (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/Kuba-Audio-Windows-0.3.0-beta.1.exe) |
+| Android, beta | 1.3.0 Beta 10 | [Aplicativo (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/Kuba-Audio-Android-1.3.0-beta.10.apk) |
 
 **Novo na beta:** equalizador de 10, 15 ou 31 bandas, ganho com cinco casas decimais e por lado, perfis por aplicativo, widget e painel no Android, ícone e atalhos no Windows, e diagnóstico completo. No Windows, o equalizador exige o Equalizer APO. Veja [o que cada função faz](Documentacao/ESTUDIO-AUDIO.md) e [todas as funções conhecidas do fone](Documentacao/FUNCOES-DO-FONE.md). A beta ainda não foi validada com o fone real.
 
@@ -35,8 +35,8 @@ O **equalizador interno** segue em investigação. O **Modo Jogo** existe no fon
 | --- | --- | --- |
 | Windows | 0.2.8 | [Executable (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Windows-0.2.8.exe) |
 | Android 8 and later | 1.2.10 | [App (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/android-v1.2.10/Kuba-Audio-Android-1.2.10.apk) |
-| Windows, beta | 0.3.0 Beta 1 | [Executable (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.2/Kuba-Audio-Windows-0.3.0-beta.1.exe) |
-| Android, beta | 1.3.0 Beta 10 | [App (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.2/Kuba-Audio-Android-1.3.0-beta.10.apk) |
+| Windows, beta | 0.3.0 Beta 1 | [Executable (.exe)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/Kuba-Audio-Windows-0.3.0-beta.1.exe) |
+| Android, beta | 1.3.0 Beta 10 | [App (.apk)](https://github.com/soldieg/Kuba-audio/releases/download/kuba-audio-beta.3/Kuba-Audio-Android-1.3.0-beta.10.apk) |
 
 **New in the beta:** a 10, 15, or 31 band equalizer, gain with five decimal places and per side, profiles per app, a widget and notification panel on Android, a tray icon and shortcuts on Windows, and full diagnostics. The Windows equalizer requires Equalizer APO. See the [known earbud functions](Documentacao/FUNCOES-DO-FONE.md) (in Portuguese). The beta has not been validated with real earbuds yet.
 
